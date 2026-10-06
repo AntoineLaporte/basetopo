@@ -31,6 +31,14 @@ test('relais topo : redirection suivie, source refusée', async () => {
   assert.match(calls[1], /title=Nouveau_nom&action=raw/);
   assert.equal((await handleTopo(new Request('https://x/topo?u=' + encodeURIComponent('https://evil.example/wiki/X')), fake, null)).status, 400);
 });
+test('relais topo : page mise en forme (format=html), servie en texte brut', async () => {
+  const calls = [];
+  const fake = async u => { calls.push(u); return u.includes('action=raw') ? new Response(u.includes('Ancien') ? '#REDIRECT [[Nouveau nom]]' : '== Accès ==') : new Response('<p>Accès <img src="/topo/images/a.jpg"></p>'); };
+  const r = await handleTopo(new Request('https://x/topo?format=html&u=' + encodeURIComponent('https://www.base-jump.org/topo/index.php?title=Ancien')), fake, null);
+  assert.equal(await r.text(), '<p>Accès <img src="/topo/images/a.jpg"></p>');
+  assert.match(r.headers.get('Content-Type'), /^text\/plain/);
+  assert.match(calls.at(-1), /title=Nouveau_nom&action=render/);
+});
 test('base d\'exits : complète, puis 304 si inchangée, 502 si la carte est illisible', async () => {
   const ok = async () => new Response(KML);
   const r = await handleExits(new Request('https://x/api/exits'), ok, null);

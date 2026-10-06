@@ -95,7 +95,8 @@ function viewExit(id) {
     <div class="row wrap"><button class="btn" data-act="weather" data-id="${id}">Météo</button><button class="btn" data-act="focus" data-id="${id}">Voir sur la carte</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">Itinéraire</a>
       <button class="btn" data-act="copyGps" data-id="${id}">Copier le GPS</button>${navigator.share ? `<button class="btn" data-act="share" data-id="${id}">Partager</button>` : ''}</div>
     ${e.d ? `<h2>Sur la carte d'origine</h2><div class="panel"><p style="margin:0;white-space:pre-wrap">${linkify(e.d)}</p></div>` : ''}
-    ${e.u && topoSource(e.u) ? `<h2>Topo</h2><div id="topo" data-url="${esc(e.u)}"><p class="muted">Chargement du topo…</p></div>` : e.u ? `<p><a class="btn" href="${esc(e.u)}" target="_blank" rel="noopener">Ouvrir le topo</a></p>` : ''}
+    ${e.u && topoSource(e.u) ? `<h2>Topo</h2><div id="topo" data-url="${esc(e.u)}"><p class="muted">Chargement du topo…</p></div>
+      <h2>Page du wiki</h2><div id="wikiPage" data-url="${esc(e.u)}"><p class="muted">Chargement de la page…</p></div>` : e.u ? `<p><a class="btn" href="${esc(e.u)}" target="_blank" rel="noopener">Ouvrir le topo</a></p>` : ''}
     <h2>Ma note</h2><textarea id="note" data-id="${id}" placeholder="Accès, conditions, avec qui, à revoir…">${esc(m.note || '')}</textarea>
     <p class="small muted" style="margin-top:4px">Enregistrée automatiquement, uniquement sur ton appareil.</p>
     <h2>Profil laser</h2>${laserSection({ ...e, laser: m.laser, laserDate: m.laserDate })}${m.laser?.length ? '<div class="chart"><canvas id="cLaser"></canvas></div>' : ''}
@@ -104,7 +105,7 @@ function viewExit(id) {
 }
 const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
 function mountExit(id) {
-  mountTopo(); mountPhotos('x:' + id);
+  mountTopo(); mountWikiPage(); mountPhotos('x:' + id);
   const m = S.mine.get(id), cv = $('#cLaser');
   if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }], noCursor: true, xMin: 0, yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
 }
@@ -194,6 +195,7 @@ const ACT = {
   laserEdit: el => { S.ui.laserEdit = el.dataset.id; render(); },
   laserCancel: () => { S.ui.laserEdit = null; render(); },
   topoRefresh: () => mountTopo(true),
+  wikiExpand: el => { el.closest('.wikiframe')?.classList.remove('collapsed'); el.remove(); },
   photoOpen: el => openPhoto(el.dataset.id),
   async editUser(el) {
     const e = exitById(el.dataset.id);

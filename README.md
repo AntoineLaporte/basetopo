@@ -7,7 +7,7 @@ Un seul Worker Cloudflare :
 - sert l'application (dossier `public/`) ;
 - `GET /api/exits` : relit la carte Google My Maps publique « Liste des exits en France et dans le monde »
   (au plus toutes les 12 h), la convertit et la fournit à l'app, qui se met à jour toute seule ;
-- `GET /topo?u=…` : relaie les topos de base-jump.org et aesbase (cache 7 jours).
+- `GET /topo?u=…` : relaie les topos de base-jump.org et aesbase (cache 7 jours) ; avec `&format=html`, la page mise en forme par le wiki, affichée dans la fiche.
 
 Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle reste dans le navigateur de chaque utilisateur.
 

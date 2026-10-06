@@ -68,3 +68,35 @@ async function mountTopo(force) {
     else if ($('#topo')) $('#topo').innerHTML = `<p class="muted">Topo indisponible pour le moment (${esc(err.message || 'pas de réseau')}). <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir sur ${src}</a></p>`;
   }
 }
+
+// Page du wiki telle que le wiki la met en forme (images, tableaux), dans un cadre isolé :
+// pas de scripts, liens ouverts dans un nouvel onglet. Nécessite le réseau.
+const wikiPages = new Map();
+async function mountWikiPage() {
+  const box = $('#wikiPage'); if (!box) return;
+  const url = box.dataset.url, src = topoSource(url);
+  try {
+    if (!wikiPages.has(url)) {
+      if (!navigator.onLine) throw new Error('pas de réseau');
+      const r = await fetch('/topo?format=html&u=' + encodeURIComponent(url));
+      if (!r.ok) throw new Error(r.status === 404 ? 'page introuvable sur le wiki' : 'erreur ' + r.status);
+      wikiPages.set(url, await r.text());
+    }
+    if (!$('#wikiPage') || $('#wikiPage').dataset.url !== url) return;
+    const css = `body{margin:14px;font:15px/1.5 ${cssVar('--font')};color:${cssVar('--text')};background:${cssVar('--surface')};overflow-wrap:anywhere}
+      a{color:${cssVar('--primary')}} img{max-width:100%;height:auto} h1,h2,h3,h4{font-family:${cssVar('--font-num')};margin:18px 0 6px;line-height:1.2}
+      table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse} td,th{border:1px solid ${cssVar('--line')};padding:4px 6px;vertical-align:top}
+      .mw-editsection,.toc,#toc,.noprint,.mw-empty-elt{display:none} .thumb,.tright,.tleft,.floatright,.floatleft{float:none!important;margin:8px 0!important;width:auto!important}
+      .thumbinner{width:auto!important;max-width:100%} .gallery{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none} .gallerybox{width:auto!important}`;
+    const frame = document.createElement('iframe');
+    frame.title = 'Page du wiki'; frame.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    frame.srcdoc = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><base href="${esc(url)}" target="_blank"><meta name="referrer" content="no-referrer"><style>${css}</style></head><body>${wikiPages.get(url)}</body></html>`;
+    const fit = () => { try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px'; } catch { } };
+    frame.onload = () => { fit(); for (const img of frame.contentDocument?.images || []) img.addEventListener('load', fit); };
+    box.innerHTML = `<div class="wikiframe collapsed"></div><p class="small muted">Page affichée depuis <a href="${esc(url)}" target="_blank" rel="noopener">${src}</a>, nécessite le réseau.</p>`;
+    box.firstChild.append(frame);
+    box.firstChild.insertAdjacentHTML('beforeend', '<button class="btn wikimore" data-act="wikiExpand">Afficher toute la page</button>');
+  } catch (err) {
+    if ($('#wikiPage')?.dataset.url === url) $('#wikiPage').innerHTML = `<p class="muted">Page indisponible pour le moment (${esc(err.message || 'pas de réseau')}). <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir sur ${src}</a></p>`;
+  }
+}

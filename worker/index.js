@@ -8,9 +8,10 @@ const EXITS_TTL = 12 * 3600;      // la carte est relue au plus toutes les 12 h
 const TOPO_TTL = 7 * 24 * 3600;   // un topo est gardé 7 jours
 const UA = 'BASETopo/1.0 (+https://basetopo.app)';
 
+// action=raw : le wikitexte (topo hors ligne) ; action=render : la page mise en forme par le wiki, sans le habillage du site
 const WIKIS = {
-  'www.base-jump.org': title => `https://www.base-jump.org/topo/index.php?title=${encodeURIComponent(title)}&action=raw`,
-  'aesbase.miraheze.org': title => `https://aesbase.miraheze.org/w/index.php?title=${encodeURIComponent(title)}&action=raw`,
+  'www.base-jump.org': (title, action = 'raw') => `https://www.base-jump.org/topo/index.php?title=${encodeURIComponent(title)}&action=${action}`,
+  'aesbase.miraheze.org': (title, action = 'raw') => `https://aesbase.miraheze.org/w/index.php?title=${encodeURIComponent(title)}&action=${action}`,
 };
 
 export function titleFromUrl(u) {
@@ -22,12 +23,13 @@ export function titleFromUrl(u) {
   return t ? decodeURIComponent(t).replace(/ /g, '_') : null;
 }
 
+// GET /topo?u=<page du wiki>[&format=html]
 export async function handleTopo(request, fetchImpl = fetch, cache = globalThis.caches?.default) {
-  const u = new URL(request.url).searchParams.get('u');
+  const params = new URL(request.url).searchParams, u = params.get('u'), html = params.get('format') === 'html';
   let host, title;
   try { host = new URL(u).hostname; title = titleFromUrl(u); } catch { return new Response('Adresse invalide', { status: 400 }); }
   if (!WIKIS[host] || !title) return new Response('Source non autorisée', { status: 400 });
-  const cacheKey = new Request(`https://cache.basetopo/topo/${host}/${encodeURIComponent(title)}`);
+  const cacheKey = new Request(`https://cache.basetopo/topo${html ? '-html' : ''}/${host}/${encodeURIComponent(title)}`);
   const hit = cache && await cache.match(cacheKey);
   if (hit) return hit;
   let text = null;
@@ -40,7 +42,13 @@ export async function handleTopo(request, fetchImpl = fetch, cache = globalThis.
     if (!redirect) break;
     title = redirect[1].trim().replace(/ /g, '_');
   }
-  const res = new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': `public, max-age=${TOPO_TTL}` } });
+  if (html) {
+    const r = await fetchImpl(WIKIS[host](title, 'render'), { headers: { 'User-Agent': UA } });
+    if (!r.ok) return new Response('Wiki indisponible', { status: 502 });
+    text = await r.text();
+  }
+  // Toujours en texte brut : le HTML du wiki n'est jamais interprété sur notre domaine, l'app l'isole dans un cadre
+  const res = new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': `public, max-age=${TOPO_TTL}` } });
   if (cache) await cache.put(cacheKey, res.clone());
   return res;
 }
