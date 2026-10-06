@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BASE Topo</title>
+<meta name="description" content="La carte des exits BASE : recherche, topos hors ligne, autour de moi, favoris et notes personnelles.">
+<meta name="theme-color" content="#0A0E1A">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BASE Topo">
+<link rel="preload" href="/vendor/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/vendor/MarkerCluster.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="mapWrap">
+  <div id="map" role="application" aria-label="Carte des exits"></div>
+  <div class="mapbar">
+    <input type="search" id="mapSearch" placeholder="Chercher un exit" autocomplete="off" aria-label="Chercher un exit">
+    <button class="fab" data-act="layerCycle" aria-label="Changer de fond de carte" title="Fond de carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+    <button class="fab" data-act="locateMap" aria-label="Ma position" title="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  </div>
+  <div id="mapResults" hidden></div>
+  <div id="mapFilter" hidden></div>
+  <div id="sheet" hidden></div>
+</div>
+<main id="app" aria-live="polite"></main>
+<nav class="tabs" aria-label="Navigation"><div class="in" id="tabs"></div></nav>
+<script src="/vendor/leaflet.js"></script>
+<script src="/vendor/leaflet.markercluster.js"></script>
+<script src="/js/core.js"></script>
+<script src="/js/parts.js"></script>
+<script src="/js/map.js"></script>
+<script src="/js/views.js"></script>
+</body>
+</html>
