@@ -235,7 +235,7 @@ const Engine = {
 
 // ===== État =====
 const S = {
-  settings: { id: 'settings', theme: 'dark', layer: 'relief' },
+  settings: { id: 'settings', theme: 'dark', layer: 'plan' },
   data: null,            // { v, at, title, count, exits } : la base issue de la carte
   user: [],              // exits ajoutés par l'utilisateur
   exits: [], byId: new Map(),

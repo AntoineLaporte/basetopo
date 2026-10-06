@@ -1,9 +1,9 @@
 // ===== Carte (Leaflet) =====
 // La carte est créée une seule fois et reste en mémoire : changer d'onglet ne la recharge pas.
 const LAYERS = {
+  plan: { label: 'Plan', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
   relief: { label: 'Relief', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', opts: { maxZoom: 17, subdomains: 'abc', attribution: 'Carte © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a>, données © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
   satellite: { label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19, attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' } },
-  plan: { label: 'Plan', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
 };
 const M = { map: null, tiles: null, cluster: null, markers: new Map(), me: null, selected: null };
 
@@ -32,10 +32,10 @@ function initMap() {
   M.map.on('contextmenu', e => addExitAt(e.latlng.lat, e.latlng.lng));
 }
 function setLayer(k) {
-  const l = LAYERS[k] || LAYERS.relief;
+  const l = LAYERS[k] || LAYERS.plan;
   if (M.tiles) M.map.removeLayer(M.tiles);
   M.tiles = L.tileLayer(l.url, { ...l.opts, crossOrigin: true }).addTo(M.map);
-  S.settings.layer = k in LAYERS ? k : 'relief'; saveSettings();
+  S.settings.layer = k in LAYERS ? k : 'plan'; saveSettings();
   document.querySelectorAll('[data-act=layer]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.settings.layer)));
 }
 function refreshMarkers() {
