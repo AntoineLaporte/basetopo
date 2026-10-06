@@ -192,3 +192,12 @@ body.on-map main { display:none; }
 .leaflet-control-attribution { font-size:10px; }
 .leaflet-control-attribution a { color:#0277BD; }
 a.btn { text-decoration:none; color:var(--text); }
+
+/* Popup météo */
+.wx-pop { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.5); display:grid; place-items:center; padding:16px; }
+.wx-pop > .panel { width:100%; max-width:640px; max-height:calc(100vh - 32px); overflow:auto; margin:0; }
+table.wx td, table.wx th { white-space:nowrap; }
+table.wx td small { color:var(--muted); font-size:12px; }
+table.wx th:nth-child(2), table.wx td:nth-child(2) { white-space:normal; text-align:left; font-size:13px; min-width:76px; color:var(--muted); }
+table.wx tr.now td { background:var(--surface2); }
+.wx-ok { color:var(--green); } .wx-warn { color:var(--orange); } .wx-err { color:var(--red); }

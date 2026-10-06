@@ -64,7 +64,7 @@ function openSheet(id) {
     <div class="muted small">${esc(info)}${d != null ? ` · ${fmtKm(d)} ${compass(bearing(S.pos, e))}` : ''}</div></div>
     <button class="iconbtn" data-act="fav" data-id="${id}" aria-pressed="${!!m.fav}" aria-label="Favori">${m.fav ? '★' : '☆'}</button></div>
     <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-act="nav" data-to="#/exit/${id}">Fiche${e.u ? ' et topo' : ''}</button>
-    <a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">Itinéraire</a></div></div>`;
+    <button class="btn" data-act="weather" data-id="${id}">Météo</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">Itinéraire</a></div></div>`;
   $('#sheet').hidden = false;
 }
 function closeSheet() { const prev = M.selected; M.selected = null; if (prev) restyle(prev); const s = $('#sheet'); if (s) s.hidden = true; }

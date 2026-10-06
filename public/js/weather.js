@@ -1,0 +1,102 @@
+// ===== Météo à l'altitude de l'exit (Open-Meteo, sans clé) =====
+// Le vent à l'altitude de l'exit est interpolé entre les niveaux de pression du modèle
+// (hauteur géopotentielle de chaque niveau), ce qui donne le vent en air libre au-dessus du relief.
+const WX_LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500];
+const WX_SURFACE = ['temperature_2m', 'weather_code', 'precipitation_probability', 'precipitation', 'cloud_cover', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'];
+const WX_CODES = {
+  0: 'Ciel clair', 1: 'Peu nuageux', 2: 'Partiellement nuageux', 3: 'Couvert', 45: 'Brouillard', 48: 'Brouillard givrant',
+  51: 'Bruine faible', 53: 'Bruine', 55: 'Bruine forte', 56: 'Bruine verglaçante', 57: 'Bruine verglaçante',
+  61: 'Pluie faible', 63: 'Pluie', 65: 'Pluie forte', 66: 'Pluie verglaçante', 67: 'Pluie verglaçante',
+  71: 'Neige faible', 73: 'Neige', 75: 'Neige forte', 77: 'Grains de neige', 80: 'Averses faibles', 81: 'Averses', 82: 'Averses violentes',
+  85: 'Averses de neige', 86: 'Averses de neige fortes', 95: 'Orage', 96: 'Orage avec grêle', 99: 'Orage avec grêle',
+};
+const wxCache = new Map(); // id -> { at, data }
+
+function wxUrl(e) {
+  const lv = WX_LEVELS.flatMap(p => [`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `geopotential_height_${p}hPa`]);
+  return `https://api.open-meteo.com/v1/forecast?latitude=${e.a}&longitude=${e.o}&hourly=${[...WX_SURFACE, ...lv].join(',')}&timezone=auto&forecast_days=3`;
+}
+
+// Vent et température à une altitude donnée (m) pour l'heure i, par interpolation linéaire
+// des composantes u/v entre les deux niveaux de pression qui l'encadrent.
+function wxAt(h, i, alt) {
+  const r = Math.PI / 180, pts = [];
+  for (const p of WX_LEVELS) {
+    const z = h[`geopotential_height_${p}hPa`]?.[i], s = h[`wind_speed_${p}hPa`]?.[i], d = h[`wind_direction_${p}hPa`]?.[i], t = h[`temperature_${p}hPa`]?.[i];
+    if ([z, s, d].every(Number.isFinite)) pts.push({ z, u: -s * Math.sin(d * r), v: -s * Math.cos(d * r), t });
+  }
+  if (!pts.length) return null;
+  pts.sort((a, b) => a.z - b.z);
+  let lo = pts[0], hi = pts[0];
+  if (alt >= pts[pts.length - 1].z) lo = hi = pts[pts.length - 1];
+  else if (alt > pts[0].z) for (let k = 1; k < pts.length; k++) if (pts[k].z >= alt) { lo = pts[k - 1]; hi = pts[k]; break; }
+  const f = hi.z === lo.z ? 0 : (alt - lo.z) / (hi.z - lo.z), mix = (a, b) => a + (b - a) * f;
+  const u = mix(lo.u, hi.u), v = mix(lo.v, hi.v);
+  return {
+    speed: Math.hypot(u, v),
+    dir: (Math.atan2(-u, -v) / r + 360) % 360, // direction d'où vient le vent
+    temp: Number.isFinite(lo.t) && Number.isFinite(hi.t) ? mix(lo.t, hi.t) : null,
+  };
+}
+
+const wxLevel = kmh => kmh < 15 ? 'ok' : kmh < 25 ? 'warn' : 'err';
+const wxArrow = dir => `<svg viewBox="0 0 24 24" width="18" height="18" style="transform:rotate(${Math.round(dir + 180)}deg);vertical-align:-4px" aria-hidden="true"><path d="M12 3l6 16-6-4-6 4z" fill="currentColor"/></svg>`;
+const wxWind = w => w ? `<span class="wx-${wxLevel(w.speed)}">${wxArrow(w.dir)} <b class="num">${fr(w.speed)}</b> <small>${compass(w.dir)}</small></span>` : '–';
+
+async function openWeather(id) {
+  const e = exitById(id); if (!e) return;
+  document.querySelector('.wx-pop')?.remove();
+  const st = { day: 0, alt: null, data: null };
+  const w = document.createElement('div');
+  w.className = 'wx-pop';
+  w.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-label="Météo à l'exit"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><h3 style="margin:0">Météo · ${esc(e.n)}</h3><div class="muted small" data-alt>Chargement de la prévision…</div></div><button class="btn ghost" data-x aria-label="Fermer">Fermer</button></div><div data-body></div></div>`;
+  const close = () => { w.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = ev => { if (ev.key === 'Escape') close(); };
+  w.addEventListener('click', ev => { if (ev.target === w || ev.target.closest('[data-x]')) close(); const b = ev.target.closest('[data-day]'); if (b) { st.day = +b.dataset.day; draw(); } });
+  w.addEventListener('change', ev => { if (ev.target.name === 'alt' && +ev.target.value > 0) { st.alt = Math.round(+ev.target.value); const c = wxCache.get(id); if (c) c.alt = st.alt; draw(); } });
+  document.addEventListener('keydown', onKey);
+  document.body.append(w);
+  w.querySelector('[data-x]').focus();
+
+  function draw() {
+    const d = st.data, h = d.hourly, alt = st.alt, land = e.h ? alt - e.h : null;
+    w.querySelector('[data-alt]').innerHTML = `<label>Altitude de l'exit <input type="number" name="alt" value="${alt}" min="1" step="10" class="num" style="width:90px;padding:4px 8px;font-size:15px"> m</label>${e.h ? ` · atterro vers ${fr(land)} m` : ''}`;
+    const days = [...new Set(h.time.map(t => t.slice(0, 10)))];
+    const nowKey = new Date(Date.now() + (d.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 13); // heure locale de l'exit
+    const rows = h.time.map((t, i) => ({ t, i })).filter(r => r.t.startsWith(days[st.day]) && +r.t.slice(11, 13) >= 5 && +r.t.slice(11, 13) <= 22 && (st.day || r.t.slice(0, 13) >= nowKey));
+    const cur = h.time.findIndex(t => t.slice(0, 13) === nowKey), ci = cur < 0 ? 0 : cur, cw = wxAt(h, ci, alt);
+    const dayLabel = k => cap(new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }));
+    w.querySelector('[data-body]').innerHTML = `
+      <div class="metrics" style="margin:12px 0 8px">
+        <div class="metric"><div class="v">${cw ? `${fr(cw.speed)}<small>km/h</small>` : '–'}</div><div class="l">Vent à l'exit${cw ? `, ${compass(cw.dir)}` : ''}</div></div>
+        <div class="metric"><div class="v">${fr(h.wind_gusts_10m[ci])}<small>km/h</small></div><div class="l">Rafales au sol</div></div>
+        <div class="metric"><div class="v">${cw?.temp != null ? `${fr(cw.temp)}<small>°C</small>` : '–'}</div><div class="l">${esc(WX_CODES[h.weather_code[ci]] || 'Temps')}</div></div>
+      </div>
+      <div class="chips">${days.map((k, j) => `<button class="chip" data-day="${j}" aria-pressed="${st.day === j}">${j ? dayLabel(k) : "Aujourd'hui"}</button>`).join('')}</div>
+      <div class="tablewrap"><table class="start wx"><thead><tr><th>Heure</th><th>Ciel</th><th>Vent exit</th>${e.h ? '<th>Vent atterro</th>' : ''}<th>Rafales sol</th><th>Pluie</th><th>Temp. exit</th></tr></thead><tbody>
+      ${rows.map(({ t, i }) => { const we = wxAt(h, i, alt), wl = e.h ? wxAt(h, i, land) : null; return `<tr${i === cur ? ' class="now"' : ''}><td class="num">${t.slice(11, 13)} h</td><td>${esc(WX_CODES[h.weather_code[i]] || '')}</td><td>${wxWind(we)}</td>${e.h ? `<td>${wxWind(wl)}</td>` : ''}<td class="num wx-${wxLevel(h.wind_gusts_10m[i])}">${fr(h.wind_gusts_10m[i])}</td><td class="num">${h.precipitation_probability?.[i] != null ? fr(h.precipitation_probability[i]) + ' %' : fr(h.precipitation[i], 1) + ' mm'}</td><td class="num">${we?.temp != null ? fr(we.temp) + '°' : '–'}</td></tr>`; }).join('') || `<tr><td colspan="7" class="muted">Plus de prévision pour aujourd'hui.</td></tr>`}
+      </tbody></table></div>
+      <p class="small muted" style="margin-bottom:0">Vent en km/h, flèche dans le sens où il souffle, lettres d'où il vient. Vent à l'exit et à l'atterro interpolés en air libre depuis les niveaux de pression du modèle ; les rafales sont celles du modèle au sol. Le relief local (falaise, vallée, brise) peut tout changer : c'est une indication, à confirmer sur place. Prévision <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>, mise à jour à ${fTime.format(new Date(st.at))}.</p>`;
+  }
+
+  try {
+    const c = wxCache.get(id);
+    if (c && Date.now() - c.at < 30 * 60000) { st.data = c.data; st.at = c.at; }
+    else {
+      if (!navigator.onLine) throw new Error('pas de réseau');
+      const r = await fetch(wxUrl(e));
+      if (!r.ok) throw new Error('erreur ' + r.status);
+      st.data = await r.json(); st.at = Date.now();
+      if (!st.data.hourly?.time?.length) throw new Error('réponse vide');
+      wxCache.set(id, { at: st.at, data: st.data, alt: c?.alt });
+    }
+    if (!w.isConnected) return;
+    // altitude du modèle de terrain (90 m) au point GPS : souvent proche de l'exit, modifiable dans le popup
+    st.alt = wxCache.get(id)?.alt || Math.round(Number.isFinite(st.data.elevation) ? st.data.elevation : 0) || 1000;
+    draw();
+  } catch (err) {
+    if (!w.isConnected) return;
+    w.querySelector('[data-alt]').textContent = '';
+    w.querySelector('[data-body]').innerHTML = `<div class="note err">Météo indisponible pour le moment (${esc(err.message || 'pas de réseau')}).</div>`;
+  }
+}

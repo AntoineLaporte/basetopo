@@ -92,7 +92,7 @@ function viewExit(id) {
       ${d != null ? `<dt>Distance</dt><dd class="num">${fmtKm(d)} ${compass(bearing(S.pos, e))}</dd>` : ''}
       ${e.user ? '<dt>Source</dt><dd>Ajouté par toi</dd>' : ''}
     </dl>
-    <div class="row wrap"><button class="btn" data-act="focus" data-id="${id}">Voir sur la carte</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">Itinéraire</a>
+    <div class="row wrap"><button class="btn" data-act="weather" data-id="${id}">Météo</button><button class="btn" data-act="focus" data-id="${id}">Voir sur la carte</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">Itinéraire</a>
       <button class="btn" data-act="copyGps" data-id="${id}">Copier le GPS</button>${navigator.share ? `<button class="btn" data-act="share" data-id="${id}">Partager</button>` : ''}</div>
     ${e.d ? `<h2>Sur la carte d'origine</h2><div class="panel"><p style="margin:0;white-space:pre-wrap">${linkify(e.d)}</p></div>` : ''}
     ${e.u && topoSource(e.u) ? `<h2>Topo</h2><div id="topo" data-url="${esc(e.u)}"><p class="muted">Chargement du topo…</p></div>` : e.u ? `<p><a class="btn" href="${esc(e.u)}" target="_blank" rel="noopener">Ouvrir le topo</a></p>` : ''}
@@ -130,7 +130,7 @@ function viewSettings() {
     <p class="small muted">La base est relue chaque jour depuis la carte Google My Maps publique. Pour corriger ou ajouter un exit pour tout le monde, c'est sur cette carte qu'il faut le signaler.</p>
     <h2>Sauvegarde</h2><p class="muted small" style="margin-top:-4px">Favoris, listes, notes, profils laser, exits ajoutés et photos restent sur ton appareil. Exporte-les pour les garder ou les passer sur un autre appareil.</p>
     <div class="row wrap"><button class="btn" data-act="export">Exporter une sauvegarde</button><label class="btn"><input type="file" class="vh" accept=".json,application/json" data-file="backup">Restaurer une sauvegarde</label></div>
-    <h2>À propos</h2><p class="small muted">BASE Topo, version 1.0. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : <a href="https://www.base-jump.org" target="_blank" rel="noopener">base-jump.org</a> et <a href="https://aesbase.miraheze.org" target="_blank" rel="noopener">AES BASE</a>. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Aucune donnée personnelle ne quitte ton appareil.</p>
+    <h2>À propos</h2><p class="small muted">BASE Topo, version 1.0. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : <a href="https://www.base-jump.org" target="_blank" rel="noopener">base-jump.org</a> et <a href="https://aesbase.miraheze.org" target="_blank" rel="noopener">AES BASE</a>. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Aucune donnée personnelle ne quitte ton appareil.</p>
     <p class="small muted">Le BASE jump est une activité à haut risque. Les informations de cette app sont communautaires et peuvent être fausses ou périmées : vérifie toujours sur place.</p>`;
 }
 async function loadSavedTopos() { S.ui.savedTopos = new Set((await DB.all('topos')).map(t => t.id)); }
@@ -172,6 +172,7 @@ const ACT = {
   nav: el => go(el.dataset.to),
   back: () => { if (history.length > 1 && S.ui.navCount > 1) history.back(); else go('#/map'); },
   focus: el => focusExit(el.dataset.id),
+  weather: el => openWeather(el.dataset.id),
   locateMap: () => showMe(),
   layer: el => { setLayer(el.dataset.v); if (location.hash.startsWith('#/settings')) render(); },
   layerCycle: () => { const k = Object.keys(LAYERS), n = k[(k.indexOf(S.settings.layer) + 1) % k.length]; setLayer(n); toast(LAYERS[n].label); },

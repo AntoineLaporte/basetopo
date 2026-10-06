@@ -1,7 +1,7 @@
 # BASE Topo
 
 La carte des exits BASE en application web installable (PWA) : carte relief et satellite, recherche et filtres,
-autour de moi, topos lisibles hors ligne, favoris, listes, notes, profils laser et photos personnels.
+autour de moi, topos lisibles hors ligne, météo à l'altitude de l'exit (Open-Meteo), favoris, listes, notes, profils laser et photos personnels.
 
 Un seul Worker Cloudflare :
 - sert l'application (dossier `public/`) ;
