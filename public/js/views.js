@@ -117,6 +117,9 @@ function viewSettings() {
   const dl = S.ui.topoJob;
   return `<h1>Réglages</h1>
     ${S.installEvt ? `<div class="panel"><h3>Installer BASE Topo</h3><p class="small muted" style="margin-top:0">Sur ton écran d'accueil, en plein écran, et utilisable hors ligne.</p><button class="btn primary" data-act="install">Installer l'application</button></div>` : ''}
+    ${isIos() && !isInstalled() ? `<div class="panel"><h3>Installer BASE Topo sur iPhone</h3><p class="small muted" style="margin-top:0">Sur ton écran d'accueil, en plein écran, et utilisable hors ligne. Ça se fait depuis <b>Safari</b> :</p>
+      <ol class="small" style="margin:0;padding-left:20px"><li>touche le bouton <b>Partager</b> <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-label="Partager"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg> (selon la version d'iOS, il est dans le menu <b>⋯</b>) ;</li><li>choisis <b>Sur l'écran d'accueil</b> (fais défiler la liste si besoin) ;</li><li>touche <b>Ajouter</b>.</li></ol>
+      <p class="small muted" style="margin-bottom:0">Dans Chrome ou une autre app sur iPhone, ouvre d'abord cette page dans Safari.</p></div>` : ''}
     <h2>Fond de carte</h2><div class="chips">${Object.entries(LAYERS).map(([k, l]) => `<button class="chip" data-act="layer" data-v="${k}" aria-pressed="${S.settings.layer === k}">${l.label}</button>`).join('')}</div>
     <h2>Thème</h2><div class="chips">${[['dark', 'Sombre'], ['light', 'Clair'], ['system', 'Système']].map(([k, l]) => `<button class="chip" data-act="theme" data-v="${k}" aria-pressed="${S.settings.theme === k}">${l}</button>`).join('')}</div>
     <h2>Topos hors ligne</h2><p class="small muted" style="margin-top:-4px">Télécharge les topos d'un pays avant de partir : ils seront lisibles sans réseau. ${saved.size} topo${saved.size > 1 ? 's' : ''} enregistré${saved.size > 1 ? 's' : ''} sur ton appareil.</p>
@@ -133,6 +136,8 @@ function viewSettings() {
     <h2>À propos</h2><p class="small muted">BASE Topo, version 1.0. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : <a href="https://www.base-jump.org" target="_blank" rel="noopener">base-jump.org</a> et <a href="https://aesbase.miraheze.org" target="_blank" rel="noopener">AES BASE</a>. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Aucune donnée personnelle ne quitte ton appareil.</p>
     <p class="small muted">Le BASE jump est une activité à haut risque. Les informations de cette app sont communautaires et peuvent être fausses ou périmées : vérifie toujours sur place.</p>`;
 }
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 async function loadSavedTopos() { S.ui.savedTopos = new Set((await DB.all('topos')).map(t => t.id)); }
 async function downloadTopos(country) {
   const list = S.exits.filter(e => e.u && topoSource(e.u) && (e.c || 'Autres pays') === country && !S.ui.savedTopos.has(e.u));
