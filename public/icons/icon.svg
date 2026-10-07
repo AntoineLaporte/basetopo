@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icône BASE Topo : falaise, exit (point vert), trajectoire et sauteur en chute, sac de parachute sur le dos -->
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1565C0"/><stop offset="1" stop-color="#4FC3F7"/></linearGradient></defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <path d="M0 512V250L120 120L170 190L200 512Z" fill="#fff"/>
+  <path d="M120 120L170 190L200 512H150L135 230Z" fill="#BBDEFB"/>
+  <path d="M200 470H512V512H200Z" fill="#0D47A1"/>
+  <path d="M150 165C205 185 250 220 290 265" stroke="#fff" stroke-width="10" stroke-dasharray="4 22" stroke-linecap="round" fill="none"/>
+  <circle cx="150" cy="160" r="16" fill="#69F0AE" stroke="#fff" stroke-width="5"/>
+  <!-- sauteur en position de dérive, tête vers l'avant de la trajectoire, sac de parachute sur le dos -->
+  <g transform="translate(360 350) rotate(42) scale(1.45)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-30 4L-74 -6M-30 10L-72 22" stroke="#fff" stroke-width="13" fill="none"/>
+    <path d="M14 13L-16 27" stroke="#fff" stroke-width="10" fill="none"/>
+    <path d="M-32 6H22" stroke="#fff" stroke-width="26" fill="none"/>
+    <rect x="-28" y="-27" width="46" height="20" rx="7" fill="#FF7043" stroke="#BF360C" stroke-width="2.5"/>
+    <path d="M-18 -17H8" stroke="#FFCCBC" stroke-width="3"/>
+    <circle cx="42" cy="4" r="14" fill="#fff"/>
+  </g>
+</svg>
