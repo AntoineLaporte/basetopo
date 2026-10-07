@@ -300,6 +300,44 @@ async function checkUpdate(manual) {
   } catch { if (manual) toast(t('Mise à jour impossible pour le moment')); }
 }
 
+// ===== Tableaux laser des topos =====
+// Tableaux « Infos laser » des topos (wikitexte) : colonne 1 = hauteur sous l'exit, colonne 2 = avancée du terrain.
+// Un tableau est retenu si son titre, son en-tête ou le texte juste avant parle de laser. Retourne [{ title, pts:[{d,h}] }].
+function laserTablesFromWiki(src) {
+  const lines = String(src || '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '').split('\n'), out = [];
+  const plain = s => s.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/'{2,}/g, '').replace(/<[^>]+>/g, '').trim();
+  const num = s => { const m = plain(s).replace(/(\d),(\d)/g, '$1.$2').replace(/[−–]/g, '-').match(/-?\s*\d+(?:\.\d+)?/); return m ? +m[0].replace(/\s/g, '') : null; };
+  let heading = '', before = [], tbl = null, row = null;
+  const endRow = () => {
+    if (!tbl || !row) return;
+    const a = row.length >= 2 ? num(row[0]) : null, b = row.length >= 2 ? num(row[1]) : null;
+    if (a != null && b != null) tbl.pts.push({ h: Math.abs(a), d: b });
+    else tbl.head.push(row.map(plain).join(' '));
+    row = null;
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    const hm = line.match(/^(={2,6})\s*(.*?)\s*\1$/);
+    if (!tbl && hm) { heading = plain(hm[2]); before = []; continue; }
+    if (/^\{\|/.test(line)) { tbl = { ctx: [heading, ...before.slice(-3)].join(' '), head: [], pts: [] }; row = null; continue; }
+    if (!tbl) { if (line) before.push(plain(line)); continue; }
+    if (/^\|\}/.test(line)) {
+      endRow();
+      const title = [tbl.cap, ...tbl.head].filter(Boolean).join(' ');
+      if (/laser/i.test(`${tbl.ctx} ${title}`) && tbl.pts.length >= 2) out.push({ title: tbl.cap || heading, pts: tbl.pts.sort((x, y) => x.h - y.h) });
+      tbl = null; before = []; continue;
+    }
+    if (/^\|\+/.test(line)) { tbl.cap = plain(line.slice(2)); continue; }
+    if (/^\|-/.test(line)) { endRow(); continue; }
+    if (/^[|!]/.test(line)) {
+      // cellules sur une ligne (|| ou !!) ou une par ligne ; « attributs | contenu » -> contenu
+      const cells = line.slice(1).split(/\|\||!!/).map(c => c.replace(/^[^|[\]]*\|(?!\|)/, '').trim());
+      (row ??= []).push(...cells);
+    }
+  }
+  return out;
+}
+
 // ===== Géographie =====
 const dist = (a, b) => Engine.haversine({ lat: a.lat ?? a.a, lon: a.lon ?? a.o }, { lat: b.lat ?? b.a, lon: b.lon ?? b.o });
 function bearing(from, to) {

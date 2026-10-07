@@ -37,6 +37,17 @@ async function openPhoto(id) {
 }
 
 
+// Courbe de terrain : avancée du terrain (horizontal) en fonction de la hauteur sous l'exit (vertical)
+function drawTerrain(cv, pts) {
+  if (!cv) return;
+  const s = laserSeries(pts), maxH = Math.max(...pts.map(p => p.h));
+  const c = makeChart(cv, {
+    x: s.x, monotonic: false, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m',
+    series: [{ ...s, color: '--primary' }, { x: [0, 0], y: [0, -maxH], color: '--muted', width: 1, dash: [4, 4] }],
+    tip: i => [t("{h} m sous l'exit", { h: fr(-s.y[i]) }), t('avancée {d} m', { d: fr(s.x[i]) })],
+  });
+  c.draw();
+}
 function laserSection(e) {
   if (S.ui.laserEdit === e.id) return `<form id="laserForm" data-id="${e.id}" class="panel">
     <label class="field"><span>${t("Une mesure par ligne : distance horizontale puis hauteur sous l'exit, en mètres")}</span>
@@ -64,8 +75,12 @@ async function mountTopo(force) {
     : from !== lang() ? `<a href="#" data-act="topoTranslate">${t('Traduire')}</a>` : '';
   const show = (rec, note) => {
     if (!still()) return;
-    $('#topo').innerHTML = `<div class="panel topo" lang="${rec.tr ? want : from}">${wikiToHtml(rec.text) || `<p class="muted">${t('Le topo est vide.')}</p>`}</div>
+    const lz = laserTablesFromWiki(rec.text);
+    $('#topo').innerHTML = lz.map((p, i) => `<div class="chart"><div class="title"><b>${t('Profil du terrain')}</b><span>${esc(p.title)} · ${tn(p.pts.length, "{n} mesure, jusqu'à {h} m sous l'exit", "{n} mesures, jusqu'à {h} m sous l'exit", { h: fr(p.pts.at(-1).h) })}</span></div><canvas data-topo-laser="${i}"></canvas></div>`).join('')
+      + (lz.length ? `<p class="small muted" style="margin:-4px 0 10px">${t("Courbe tirée du tableau laser du topo : hauteur sous l'exit et avancée du terrain. La ligne pointillée est la verticale de l'exit.")}</p>` : '')
+      + `<div class="panel topo" lang="${rec.tr ? want : from}">${wikiToHtml(rec.text) || `<p class="muted">${t('Le topo est vide.')}</p>`}</div>
       <p class="small muted">${t('Source : {s}.', { s: `<a href="${esc(url)}" target="_blank" rel="noopener">${src}</a>` })} ${note} ${trLink(rec)}</p>`;
+    lz.forEach((p, i) => drawTerrain($(`[data-topo-laser="${i}"]`), p.pts));
   };
   if (cached && !force && Date.now() - cached.at < 30 * 864e5) { show(cached, `${t('Enregistré sur ton téléphone le {d}.', { d: fmtDate(cached.at) })} <a href="#" data-act="topoRefresh">${t('Mettre à jour')}</a>`); return; }
   if (want && still()) box.innerHTML = `<p class="muted">${t('Traduction en cours…')}</p>`;

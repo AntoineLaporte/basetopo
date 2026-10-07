@@ -112,6 +112,8 @@ const EN = {
   'Enregistrer le profil': 'Save profile', "Aucune mesure. Saisis les points relevés au télémètre : distance de la paroi à chaque hauteur sous l'exit.": 'No measurements. Enter the points taken with the rangefinder: distance from the wall at each height below the exit.',
   'Saisir un profil laser': 'Enter a laser profile', "{n} mesure, jusqu'à {h} m sous l'exit": '{n} measurement, down to {h} m below the exit', "{n} mesures, jusqu'à {h} m sous l'exit": '{n} measurements, down to {h} m below the exit',
   ', relevé le {d}': ', taken on {d}', "Sous l'exit": 'Below exit', 'Distance paroi': 'Wall distance', 'Pente': 'Slope', 'Modifier le profil': 'Edit profile',
+  'Profil du terrain': 'Terrain profile', "{h} m sous l'exit": '{h} m below exit', 'avancée {d} m': 'overhang {d} m',
+  "Courbe tirée du tableau laser du topo : hauteur sous l'exit et avancée du terrain. La ligne pointillée est la verticale de l'exit.": 'Curve drawn from the laser table in the topo: height below the exit and terrain overhang. The dotted line is the vertical from the exit.',
   'Le topo est vide.': 'The topo is empty.', 'Source : {s}.': 'Source: {s}.', 'Enregistré sur ton téléphone le {d}.': 'Saved on your phone on {d}.', 'Mettre à jour': 'Update',
   'Copie enregistrée sur ton téléphone pour la lecture hors ligne.': 'Copy saved on your phone for offline reading.', 'Page introuvable sur le wiki': 'Page not found on the wiki',
   'Erreur {n}': 'Error {n}', 'Hors ligne : copie du {d}.': 'Offline: copy from {d}.', 'pas de réseau': 'no network',
