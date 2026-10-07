@@ -88,7 +88,7 @@ function viewExit(id) {
       ${e.t ? `<dt>Type</dt><dd>${esc(e.t)}</dd>` : ''}
       ${e.c ? `<dt>Pays</dt><dd>${esc(e.c)}</dd>` : ''}
       <dt>GPS</dt><dd class="num">${e.a.toFixed(5)}, ${e.o.toFixed(5)}</dd>
-      ${e.ge ? `<dt>Précision</dt><dd>${esc(e.ge)}</dd>` : ''}
+      ${e.ge && !sameGps(e) ? `<dt>Précision</dt><dd>${esc(e.ge)}</dd>` : ''}
       ${d != null ? `<dt>Distance</dt><dd class="num">${fmtKm(d)} ${compass(bearing(S.pos, e))}</dd>` : ''}
       ${e.user ? '<dt>Source</dt><dd>Ajouté par toi</dd>' : ''}
     </dl>
@@ -103,6 +103,8 @@ function viewExit(id) {
     ${photoSection('x:' + id)}
     ${e.user ? `<div class="row wrap" style="margin-top:24px"><button class="btn" data-act="editUser" data-id="${id}">Modifier</button><button class="btn danger" data-act="delUser" data-id="${id}">Supprimer cet exit</button></div>` : ''}`;
 }
+// « GPS exit » de la carte quand il ne fait que répéter la position du point
+const sameGps = e => { const n = (e.ge || '').match(/-?\d+(?:\.\d+)?/g); return n?.length === 2 && Math.abs(n[0] - e.a) < 1e-4 && Math.abs(n[1] - e.o) < 1e-4; };
 const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
 function mountExit(id) {
   mountTopo(); mountWikiPage(); mountPhotos('x:' + id);

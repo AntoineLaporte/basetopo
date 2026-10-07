@@ -45,8 +45,10 @@ function parsePlacemark(pm, folder) {
   if (hs && !/^(hauteur\s*:?\s*)?(env\.?\s*|environ\s*|~\s*)?\d{2,4}\s*(m|mètres|metres|meters)?\s*\.?$/i.test(hs)) e.hs = hs.slice(0, 80);
   if (COUNTRY_FOLDERS.includes(folder)) e.c = folder;
   if (data.type) e.t = data.type.slice(0, 40);
-  const topo = data.topo || '';
-  if (/^https?:\/\//.test(topo)) e.u = topo.split(/\s/)[0];
+  // Lien topo : champ « Topo », sinon lien placé en tête de la description de la fiche (sans champ Topo)
+  const lead = (tag(pm, 'description').match(/^\s*(?:<a [^>]*>)?(https?:\/\/[^\s<"]+)/) || [])[1] || '';
+  const topo = /^https?:\/\//.test(data.topo || '') ? data.topo : lead;
+  if (topo) e.u = decode(topo.split(/\s/)[0]);
   let desc = (data.description || '').replace(/\n{3,}/g, '\n\n').trim();
   if (desc && e.u) desc = desc.split('\n').filter(l => l.trim() !== e.u).join('\n').trim();
   if (desc && !/^hauteur\s*:?\s*\d+\s*(m|mètres)?\.?$/i.test(desc) && desc !== hs) e.d = desc.slice(0, 1500);

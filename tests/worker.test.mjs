@@ -13,6 +13,8 @@ test('conversion du KML de la carte', () => {
   const e = d.exits.find(x => x.n === 'A notre maman');
   assert.equal(e.h, 50); assert.equal(e.t, 'SL'); assert.equal(e.c, 'France'); assert.match(e.u, /A_notre_maman/);
   assert.equal(kmlToExits(KML).v, d.v, 'version stable');
+  // fiche sans champ Topo : le lien est en tête de la description
+  assert.equal(d.exits.find(x => x.n === 'Su Altissimo - Cima Su Alto').u, 'https://www.base-jump.org/topo/index.php?title=Su_Altessimo');
 });
 test('identifiant stable malgré les petites variations', () => {
   assert.equal(exitId('Kjerag', 59.03551, 6.59149), exitId(' kjerag ', 59.035512, 6.591493));
