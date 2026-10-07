@@ -14,11 +14,23 @@ const tn = (n, one, many, v) => t((lang() === 'en' ? n === 1 : n <= 1) ? one : m
 const tc = c => t(c || 'Autres pays');
 const fmtDate = (d, o = {}) => new Date(d).toLocaleDateString(loc(), o);
 function defaultLang() { return /^fr\b/i.test(navigator.language || 'fr') ? 'fr' : 'en'; }
+// Drapeau flottant de la langue (bouton de la carte) : drapeau plat découpé selon une étoffe ondulée
+function flagSvg(l) {
+  const art = l === 'en'
+    ? '<rect x="4" y="3" width="18" height="13" fill="#012169"/><path d="M4 3l18 13M22 3L4 16" stroke="#fff" stroke-width="2.6"/><path d="M4 3l18 13M22 3L4 16" stroke="#C8102E" stroke-width="1"/><path d="M13 3v13M4 9.5h18" stroke="#fff" stroke-width="3.6"/><path d="M13 3v13M4 9.5h18" stroke="#C8102E" stroke-width="2"/>'
+    : '<rect x="4" y="3" width="6" height="13" fill="#0055A4"/><rect x="10" y="3" width="6" height="13" fill="#fff"/><rect x="16" y="3" width="6" height="13" fill="#EF4135"/>';
+  const cloth = 'M5.5 5.2C8.5 3.4 11.5 6.6 15 4.8S19.6 3.4 21 4.2V14.2C19.4 13.4 17.8 14.6 15 15.6S9 13.8 5.5 15.2Z';
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><clipPath id="flagCloth"><path d="${cloth}"/></clipPath>
+    <linearGradient id="flagShade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".33" stop-color="#000" stop-opacity=".18"/><stop offset=".62" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient></defs>
+    <path d="M5 3v19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <g clip-path="url(#flagCloth)">${art}<rect x="4" y="3" width="18" height="13" fill="url(#flagShade)"/></g>
+    <path d="${cloth}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width=".5"/></svg>`;
+}
 // Textes fixes de index.html
 function applyLang() {
   document.documentElement.lang = lang();
   const s = $('#mapSearch'); if (s) { s.placeholder = t('Chercher un exit'); s.setAttribute('aria-label', t('Chercher un exit')); }
-  const code = $('#langCode'); if (code) code.textContent = lang().toUpperCase();
+  const fb = $('.fab-lang'); if (fb) fb.innerHTML = flagSvg(lang());
   for (const [act, l] of [['layerCycle', 'Fond de carte'], ['locateMap', 'Ma position'], ['langCycle', 'Langue']]) { const b = $(`[data-act=${act}]`); if (b) { b.title = t(l); b.setAttribute('aria-label', t(l)); } }
   $('#map')?.setAttribute('aria-label', t('Carte des exits'));
 }

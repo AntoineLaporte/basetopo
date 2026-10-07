@@ -203,6 +203,5 @@ table.wx tr.now td { background:var(--surface2); }
 .wx-ok { color:var(--green); } .wx-warn { color:var(--orange); } .wx-err { color:var(--red); }
 
 
-/* Bouton langue de la carte : globe et code de la langue */
-.fab-lang { position:relative; }
-.fab-lang span { position:absolute; right:-3px; bottom:-3px; min-width:20px; height:17px; padding:0 3px; border-radius:9px; background:var(--primary); color:var(--onPrimary); font:700 10px/17px var(--font-num); letter-spacing:.3px; }
+/* Bouton langue de la carte : drapeau flottant de la langue */
+.fab-lang svg { width:30px; height:30px; }
