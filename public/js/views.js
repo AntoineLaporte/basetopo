@@ -134,7 +134,8 @@ function viewSettings() {
     <p class="small muted">La base est relue chaque jour depuis la carte Google My Maps publique. Pour corriger ou ajouter un exit pour tout le monde, c'est sur cette carte qu'il faut le signaler.</p>
     <h2>Sauvegarde</h2><p class="muted small" style="margin-top:-4px">Favoris, listes, notes, profils laser, exits ajoutés et photos restent sur ton appareil. Exporte-les pour les garder ou les passer sur un autre appareil.</p>
     <div class="row wrap"><button class="btn" data-act="export">Exporter une sauvegarde</button><label class="btn"><input type="file" class="vh" accept=".json,application/json" data-file="backup">Restaurer une sauvegarde</label></div>
-    <h2>À propos</h2><p class="small muted">BASE Topo, version 1.0. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : <a href="https://www.base-jump.org" target="_blank" rel="noopener">base-jump.org</a> et <a href="https://aesbase.miraheze.org" target="_blank" rel="noopener">AES BASE</a>. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Aucune donnée personnelle ne quitte ton appareil.</p>
+    <h2>À propos</h2><p class="small muted">BASE Topo, version ${esc(S.ui.appVer || 'sans cache hors ligne')}. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : <a href="https://www.base-jump.org" target="_blank" rel="noopener">base-jump.org</a> et <a href="https://aesbase.miraheze.org" target="_blank" rel="noopener">AES BASE</a>. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Aucune donnée personnelle ne quitte ton appareil.</p>
+    <p><button class="btn" data-act="forceUpdate">Forcer la mise à jour de l'app</button></p>
     <p class="small muted">Le BASE jump est une activité à haut risque. Les informations de cette app sont communautaires et peuvent être fausses ou périmées : vérifie toujours sur place.</p>`;
 }
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -214,6 +215,15 @@ const ACT = {
   topoDl: el => downloadTopos(el.dataset.v),
   topoStop: () => { if (S.ui.topoJob) S.ui.topoJob.stop = true; },
   export: () => exportBackup(),
+  // Repart de zéro : nouvelle version de l'app depuis le serveur (les données perso et les morceaux de carte sont gardés)
+  async forceUpdate() {
+    if (!navigator.onLine) return toast('Pas de réseau');
+    try {
+      for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister();
+      for (const k of await caches.keys()) if (k.startsWith('bt-') && k !== 'bt-tiles') await caches.delete(k);
+    } catch { }
+    location.reload();
+  },
   install: async () => { if (!S.installEvt) return; S.installEvt.prompt(); await S.installEvt.userChoice; S.installEvt = null; render(); },
 };
 
@@ -269,6 +279,8 @@ window.addEventListener('online', () => checkUpdate());
   try { await DB.open(); } catch { DB.useMemory(); }
   try { await loadAll(); } catch (err) { console.error(err); DB.useMemory(); await loadAll(); }
   applyTheme(); render(); loadSavedTopos();
+  // version réellement chargée = nom du cache de l'app (bt-<VERSION>)
+  (navigator.serviceWorker?.ready || Promise.resolve()).then(() => window.caches?.keys()).then(ks => { const k = ks.find(x => /^bt-\d/.test(x)); if (k) { S.ui.appVer = k.slice(3); if (location.hash.startsWith('#/settings')) render(); } }).catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     // Nouvelle version installée : on recharge tout de suite pour l'afficher, sauf pendant une saisie
     if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
