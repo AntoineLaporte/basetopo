@@ -1,0 +1,122 @@
+// ===== Langue de l'interface (français, anglais) =====
+// t('texte français', { variables }) : le français sert de clé, EN donne la traduction anglaise.
+// Les données de la carte (noms, descriptions, notes) ne sont pas traduites ; les pays et les types oui.
+const LANGS = { fr: 'Français', en: 'English' };
+const lang = () => S.settings.lang || 'fr';
+const loc = () => lang() === 'en' ? 'en-GB' : 'fr-FR';
+function t(s, v) {
+  let r = (lang() === 'en' && EN[s]) || s;
+  if (v) r = r.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
+  return r;
+}
+// pluriel : en français 0 et 1 sont au singulier, en anglais seul 1
+const tn = (n, one, many, v) => t((lang() === 'en' ? n === 1 : n <= 1) ? one : many, { n: fr(n), ...v });
+const tc = c => t(c || 'Autres pays');
+const fmtDate = (d, o = {}) => new Date(d).toLocaleDateString(loc(), o);
+function defaultLang() { return /^fr\b/i.test(navigator.language || 'fr') ? 'fr' : 'en'; }
+// Textes fixes de index.html
+function applyLang() {
+  document.documentElement.lang = lang();
+  const s = $('#mapSearch'); if (s) { s.placeholder = t('Chercher un exit'); s.setAttribute('aria-label', t('Chercher un exit')); }
+  for (const [act, l] of [['layerCycle', 'Fond de carte'], ['locateMap', 'Ma position']]) { const b = $(`[data-act=${act}]`); if (b) { b.title = t(l); b.setAttribute('aria-label', t(l)); } }
+  $('#map')?.setAttribute('aria-label', t('Carte des exits'));
+}
+
+const EN = {
+  // Navigation
+  'Carte': 'Map', 'Exits': 'Exits', 'Autour': 'Nearby', 'Mes exits': 'My exits', 'Réglages': 'Settings', 'Retour': 'Back',
+  'Chercher un exit': 'Search for an exit', 'Fond de carte': 'Base map', 'Ma position': 'My location', 'Carte des exits': 'Exit map',
+  'fait': 'done', 'à faire': 'to do',
+  // Pays et types
+  'Autres pays': 'Other countries', 'France': 'France', 'Italie': 'Italy', 'Espagne': 'Spain', 'Suisse': 'Switzerland', 'Norvège': 'Norway',
+  'USA': 'USA', 'Bulgarie': 'Bulgaria', 'Slovénie': 'Slovenia',
+  'Static-line (SL)': 'Static line (SL)', 'GB': 'GB', 'Slider down (SD)': 'Slider down (SD)', 'À la main': 'Hand-held', 'Wingsuit': 'Wingsuit',
+  'Relief': 'Topo', 'Satellite': 'Satellite', 'Plan': 'Street',
+  'N': 'N', 'NE': 'NE', 'E': 'E', 'SE': 'SE', 'S': 'S', 'SO': 'SW', 'O': 'W', 'NO': 'NW',
+  // Liste
+  'Nom, pays, type': 'Name, country, type', 'Rechercher': 'Search', 'Tous les pays': 'All countries', 'Toutes hauteurs': 'All heights',
+  '{h} m et plus': '{h} m and up', 'Tous les types': 'All types', 'Tous': 'All', 'Favoris': 'Favourites', 'À faire': 'To do', 'Faits': 'Done',
+  'Avec une note': 'With a note', 'Ajoutés par moi': 'Added by me', 'Avec topo': 'With topo', 'Tri : nom': 'Sort: name', 'Tri : hauteur': 'Sort: height',
+  'Tri : distance': 'Sort: distance', '{n} exit': '{n} exit', '{n} exits': '{n} exits', 'Effacer les filtres': 'Clear filters',
+  'Voir sur la carte': 'Show on map', 'Afficher plus ({n} restants)': 'Show more ({n} left)', 'Aucun exit ne correspond à ces filtres.': 'No exit matches these filters.',
+  'Pays': 'Country', 'Hauteur minimale': 'Minimum height', 'Type': 'Type', 'Statut': 'Status', 'Tri': 'Sort',
+  // Autour de moi
+  'Autour de moi': 'Nearby', 'Réessayer': 'Try again', 'Localisation en cours…': 'Locating…',
+  '{n} exit à moins de {r} km': '{n} exit within {r} km', '{n} exits à moins de {r} km': '{n} exits within {r} km',
+  ", position d'il y a {m} min": ', position from {m} min ago', 'Actualiser': 'Refresh', 'Aucun exit dans ce rayon. Élargis la recherche.': 'No exit within this radius. Widen the search.',
+  // Mes exits
+  'Notes': 'Notes', 'Ajoutés': 'Added', 'Touche ★ sur un exit pour le retrouver ici.': 'Tap ★ on an exit to find it here.',
+  'Marque les exits que tu veux sauter : ta liste de trip.': 'Mark the exits you want to jump: your trip list.', 'Les exits que tu as déjà sautés.': 'The exits you have already jumped.',
+  'Les exits sur lesquels tu as écrit une note.': 'The exits you wrote a note about.', 'Appui long sur la carte pour ajouter un exit absent de la base.': 'Long-press the map to add an exit missing from the database.',
+  'Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.': 'Everything here stays on your device. Remember to export a backup in Settings.',
+  // Fiche
+  'Exit introuvable': 'Exit not found', "Il a peut-être été renommé ou retiré de la carte d'origine.": 'It may have been renamed or removed from the source map.',
+  '★ Favori': '★ Favourite', 'Fait': 'Done', 'Hauteur': 'Height', 'GPS': 'GPS', 'Précision': 'Accuracy', 'Distance': 'Distance', 'Source': 'Source', 'Ajouté par toi': 'Added by you',
+  'Météo': 'Weather', 'Itinéraire': 'Directions', 'Copier le GPS': 'Copy GPS', 'Partager': 'Share', "Sur la carte d'origine": 'On the source map',
+  'Topo': 'Topo', 'Chargement du topo…': 'Loading topo…', 'Page du wiki': 'Wiki page', 'Chargement de la page…': 'Loading page…', 'Ouvrir le topo': 'Open topo',
+  'Ma note': 'My note', 'Accès, conditions, avec qui, à revoir…': 'Access, conditions, who with, to check…', 'Enregistrée automatiquement, uniquement sur ton appareil.': 'Saved automatically, only on your device.',
+  'Profil laser': 'Laser profile', 'Modifier': 'Edit', 'Supprimer cet exit': 'Delete this exit',
+  'Fiche et topo': 'Details and topo', 'Fiche': 'Details', 'Favori': 'Favourite',
+  // Réglages
+  'Installer BASE Topo': 'Install BASE Topo', "Sur ton écran d'accueil, en plein écran, et utilisable hors ligne.": 'On your home screen, full screen, and usable offline.',
+  "Installer l'application": 'Install the app', 'Installer BASE Topo sur iPhone': 'Install BASE Topo on iPhone',
+  "Sur ton écran d'accueil, en plein écran, et utilisable hors ligne. Ça se fait depuis <b>Safari</b> :": 'On your home screen, full screen, and usable offline. Do it from <b>Safari</b>:',
+  'touche le bouton <b>Partager</b> {icon} (selon la version d\'iOS, il est dans le menu <b>⋯</b>) ;': 'tap the <b>Share</b> button {icon} (depending on your iOS version, it is in the <b>⋯</b> menu);',
+  "choisis <b>Sur l'écran d'accueil</b> (fais défiler la liste si besoin) ;": 'choose <b>Add to Home Screen</b> (scroll the list if needed);', 'touche <b>Ajouter</b>.': 'tap <b>Add</b>.',
+  "Dans Chrome ou une autre app sur iPhone, ouvre d'abord cette page dans Safari.": 'In Chrome or another app on iPhone, open this page in Safari first.',
+  'Langue': 'Language', 'Thème': 'Theme', 'Sombre': 'Dark', 'Clair': 'Light', 'Système': 'System', 'Topos hors ligne': 'Offline topos',
+  "Télécharge les topos d'un pays avant de partir : ils seront lisibles sans réseau.": 'Download the topos of a country before you leave: they will be readable without network.',
+  '{n} topo enregistré sur ton appareil.': '{n} topo saved on your device.', '{n} topos enregistrés sur ton appareil.': '{n} topos saved on your device.',
+  '{n} indisponible': '{n} unavailable', '{n} indisponibles': '{n} unavailable', 'Arrêter': 'Stop', "{have} / {n} topos sur l'appareil": '{have} / {n} topos on the device',
+  'Télécharger': 'Download', 'complet': 'complete', "Base d'exits": 'Exit database', '{n} ajoutés par toi': '{n} added by you', 'Version': 'Version',
+  'Mise à jour': 'Updated', 'inconnue': 'unknown', 'Liste des exits en France et dans le monde': 'List of exits in France and worldwide', 'Vérifier les mises à jour': 'Check for updates',
+  "La base est relue chaque jour depuis la carte Google My Maps publique. Pour corriger ou ajouter un exit pour tout le monde, c'est sur cette carte qu'il faut le signaler.": 'The database is re-read every day from the public Google My Maps map. To fix or add an exit for everyone, report it on that map.',
+  'Sauvegarde': 'Backup', 'Favoris, listes, notes, profils laser, exits ajoutés et photos restent sur ton appareil. Exporte-les pour les garder ou les passer sur un autre appareil.': 'Favourites, lists, notes, laser profiles, added exits and photos stay on your device. Export them to keep them or move them to another device.',
+  'Exporter une sauvegarde': 'Export a backup', 'Restaurer une sauvegarde': 'Restore a backup', 'À propos': 'About', 'sans cache hors ligne': 'no offline cache',
+  'BASE Topo, version {v}. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : {topos}. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : {meteo}. Aucune donnée personnelle ne quitte ton appareil.': 'BASE Topo, version {v}. Exits: community map “Liste des exits en France et dans le monde”. Topos: {topos}. Base maps: OpenTopoMap, Esri, OpenStreetMap. Weather: {meteo}. No personal data leaves your device.',
+  '{a} et {b}': '{a} and {b}', "Forcer la mise à jour de l'app": 'Force app update',
+  'Le BASE jump est une activité à haut risque. Les informations de cette app sont communautaires et peuvent être fausses ou périmées : vérifie toujours sur place.': 'BASE jumping is a high-risk activity. The information in this app is community-sourced and may be wrong or outdated: always check on site.',
+  'Les pages des wikis sont traduites automatiquement dans cette langue.': 'Wiki pages are machine-translated into this language.',
+  // Messages
+  'Connexion perdue, téléchargement interrompu': 'Connection lost, download stopped', '{c} : {n} topos enregistrés': '{c}: {n} topos saved', ', {n} indisponibles': ', {n} unavailable',
+  "ce fichier n'est pas une sauvegarde BASE Topo": 'this file is not a BASE Topo backup', 'Sauvegarde restaurée : {m} exits personnels, {u} ajoutés': 'Backup restored: {m} personal exits, {u} added',
+  'Restauration impossible : {e}': 'Restore failed: {e}', 'Ajouté aux favoris': 'Added to favourites', 'Retiré des favoris': 'Removed from favourites', 'Coordonnées copiées': 'Coordinates copied',
+  "Modifier l'exit": 'Edit exit', 'Enregistrer': 'Save', 'Nom': 'Name', 'Hauteur en mètres': 'Height in metres', 'Supprimer cet exit ?': 'Delete this exit?',
+  'Ta note, ton profil laser et tes photos sur cet exit seront aussi supprimés.': 'Your note, laser profile and photos for this exit will also be deleted.', 'Supprimer': 'Delete', 'Exit supprimé': 'Exit deleted',
+  'Pas de réseau': 'No network', "Nouvelle version prête : rouvre l'app pour l'afficher": 'New version ready: reopen the app to see it',
+  'Profil enregistré, {n} mesures': 'Profile saved, {n} measurements', 'Profil supprimé': 'Profile deleted', 'Annuler': 'Cancel', 'Valider': 'OK', 'Sauvegarde exportée': 'Backup exported',
+  'Image illisible': 'Unreadable image', 'La base est à jour': 'The database is up to date', 'Base mise à jour': 'Database updated',
+  'Base mise à jour : {n} exit nouveau ou modifié': 'Database updated: {n} new or changed exit', 'Base mise à jour : {n} exits nouveaux ou modifiés': 'Database updated: {n} new or changed exits',
+  'Mise à jour impossible pour le moment': 'Update not possible right now', "La localisation n'est pas disponible sur cet appareil.": 'Location is not available on this device.',
+  'Position indisponible : autorise la localisation pour BASE Topo.': 'Position unavailable: allow location access for BASE Topo.',
+  // Carte
+  '{n} exits filtrés': '{n} filtered exits', 'Effacer': 'Clear', 'Ajouter un exit ici': 'Add an exit here', '{p}. Il restera sur ton appareil et dans tes sauvegardes.': '{p}. It will stay on your device and in your backups.',
+  'Ajouter': 'Add', 'Hauteur en mètres (facultatif)': 'Height in metres (optional)', 'Type (facultatif)': 'Type (optional)', 'Exit ajouté': 'Exit added', 'Aucun exit trouvé': 'No exit found',
+  // Photos, laser, topo
+  'Photos': 'Photos', 'Ajouter des photos': 'Add photos', 'Photo': 'Photo', '{n} photo ajoutée': '{n} photo added', '{n} photos ajoutées': '{n} photos added', 'Fermer': 'Close',
+  'Supprimer cette photo ?': 'Delete this photo?', 'Photo supprimée': 'Photo deleted',
+  "Une mesure par ligne : distance horizontale puis hauteur sous l'exit, en mètres": 'One measurement per line: horizontal distance then height below the exit, in metres',
+  'Enregistrer le profil': 'Save profile', "Aucune mesure. Saisis les points relevés au télémètre : distance de la paroi à chaque hauteur sous l'exit.": 'No measurements. Enter the points taken with the rangefinder: distance from the wall at each height below the exit.',
+  'Saisir un profil laser': 'Enter a laser profile', "{n} mesure, jusqu'à {h} m sous l'exit": '{n} measurement, down to {h} m below the exit', "{n} mesures, jusqu'à {h} m sous l'exit": '{n} measurements, down to {h} m below the exit',
+  ', relevé le {d}': ', taken on {d}', "Sous l'exit": 'Below exit', 'Distance paroi': 'Wall distance', 'Pente': 'Slope', 'Modifier le profil': 'Edit profile',
+  'Le topo est vide.': 'The topo is empty.', 'Source : {s}.': 'Source: {s}.', 'Enregistré sur ton téléphone le {d}.': 'Saved on your phone on {d}.', 'Mettre à jour': 'Update',
+  'Copie enregistrée sur ton téléphone pour la lecture hors ligne.': 'Copy saved on your phone for offline reading.', 'Page introuvable sur le wiki': 'Page not found on the wiki',
+  'Erreur {n}': 'Error {n}', 'Hors ligne : copie du {d}.': 'Offline: copy from {d}.', 'pas de réseau': 'no network',
+  'Topo indisponible pour le moment ({e}).': 'Topo unavailable right now ({e}).', 'Ouvrir sur {s}': 'Open on {s}', 'page introuvable sur le wiki': 'page not found on the wiki',
+  'erreur {n}': 'error {n}', 'Page affichée depuis {s}, nécessite le réseau.': 'Page shown from {s}, needs network.', 'Afficher toute la page': 'Show the whole page',
+  "La page du wiki ne peut pas s'afficher ici.": 'The wiki page cannot be shown here.', 'Page indisponible pour le moment ({e}).': 'Page unavailable right now ({e}).',
+  'Traduction automatique depuis le {l}.': 'Machine translation from {l}.', "Voir l'original": 'Show original', 'Traduire': 'Translate',
+  'français': 'French', 'espagnol': 'Spanish', 'anglais': 'English', 'Traduction en cours…': 'Translating…',
+  'Traduction indisponible, page en {l}.': 'Translation unavailable, page in {l}.',
+  // Météo
+  "Météo à l'exit": 'Weather at the exit', 'Météo · {n}': 'Weather · {n}', 'Chargement de la prévision…': 'Loading forecast…', "Altitude de l'exit": 'Exit altitude',
+  ' · atterro vers {m} m': ' · landing around {m} m', "Vent à l'exit": 'Wind at exit', 'Rafales au sol': 'Ground gusts', 'Temps': 'Weather', "Aujourd'hui": 'Today',
+  'Heure': 'Time', 'Ciel': 'Sky', 'Vent exit': 'Exit wind', 'Vent atterro': 'Landing wind', 'Rafales sol': 'Ground gusts', 'Pluie': 'Rain', 'Temp. exit': 'Exit temp.',
+  "Plus de prévision pour aujourd'hui.": 'No more forecast for today.',
+  "Vent en km/h, flèche dans le sens où il souffle, lettres d'où il vient. Vent à l'exit et à l'atterro interpolés en air libre depuis les niveaux de pression du modèle ; les rafales sont celles du modèle au sol. Le relief local (falaise, vallée, brise) peut tout changer : c'est une indication, à confirmer sur place. Prévision {src}, mise à jour à {t}.": 'Wind in km/h, arrow pointing where it blows, letters where it comes from. Exit and landing wind are interpolated in free air from the model pressure levels; gusts are the model ground gusts. Local terrain (cliff, valley, breeze) can change everything: this is a guide, to be checked on site. Forecast {src}, updated at {t}.',
+  'Météo indisponible pour le moment ({e}).': 'Weather unavailable right now ({e}).', 'réponse vide': 'empty response',
+  'Ciel clair': 'Clear sky', 'Peu nuageux': 'Mostly clear', 'Partiellement nuageux': 'Partly cloudy', 'Couvert': 'Overcast', 'Brouillard': 'Fog', 'Brouillard givrant': 'Freezing fog',
+  'Bruine faible': 'Light drizzle', 'Bruine': 'Drizzle', 'Bruine forte': 'Heavy drizzle', 'Bruine verglaçante': 'Freezing drizzle', 'Pluie faible': 'Light rain', 'Pluie forte': 'Heavy rain',
+  'Pluie verglaçante': 'Freezing rain', 'Neige faible': 'Light snow', 'Neige': 'Snow', 'Neige forte': 'Heavy snow', 'Grains de neige': 'Snow grains', 'Averses faibles': 'Light showers',
+  'Averses': 'Showers', 'Averses violentes': 'Violent showers', 'Averses de neige': 'Snow showers', 'Averses de neige fortes': 'Heavy snow showers', 'Orage': 'Thunderstorm', 'Orage avec grêle': 'Thunderstorm with hail',
+};

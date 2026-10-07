@@ -1,11 +1,9 @@
 // ===== Utilitaires =====
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fr = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+const fr = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
 const fmtDur = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}`; };
-const fDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-const fTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const fMonth = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+const fTime = { format: d => d.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) };
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -146,21 +144,21 @@ function applyTheme() {
 }
 async function saveFile(name, text) {
   if (S.dl) {
-    try { await S.dl.save({ filename: name, data: new Blob([text]) }); toast('Sauvegarde exportée'); return; }
+    try { await S.dl.save({ filename: name, data: new Blob([text]) }); toast(t('Sauvegarde exportée')); return; }
     catch (e) { if (e?.code === 'declined') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove();
 }
 
 // Boîte de dialogue maison (confirm/prompt peuvent être bloqués dans une page intégrée)
-function ask({ title, text = '', fields = [], ok = 'Valider', danger = false }) {
+function ask({ title, text = '', fields = [], ok = t('Valider'), danger = false }) {
   return new Promise(res => {
     const w = document.createElement('div');
     w.style.cssText = 'position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px';
     w.innerHTML = `<form class="panel" style="width:100%;max-width:420px;margin:0" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <h3>${esc(title)}</h3>${text ? `<p class="muted" style="margin-top:0">${esc(text)}</p>` : ''}
       ${fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input type="${f.type || 'text'}" name="${f.name}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''}></label>`).join('')}
-      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-x>Annuler</button><button type="submit" class="btn ${danger ? 'danger' : 'primary'}">${esc(ok)}</button></div></form>`;
+      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-x>${t('Annuler')}</button><button type="submit" class="btn ${danger ? 'danger' : 'primary'}">${esc(ok)}</button></div></form>`;
     const close = v => { w.remove(); res(v); };
     w.querySelector('[data-x]').onclick = () => close(null);
     w.addEventListener('click', e => { if (e.target === w) close(null); });
@@ -174,7 +172,7 @@ function ask({ title, text = '', fields = [], ok = 'Valider', danger = false }) 
 // ===== Photos =====
 async function resizeImage(file, max = 1600) {
   const bmp = await createImageBitmap(file).catch(() => null);
-  if (!bmp) throw new Error('Image illisible');
+  if (!bmp) throw new Error(t('Image illisible'));
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82));
@@ -235,7 +233,7 @@ const Engine = {
 
 // ===== État =====
 const S = {
-  settings: { id: 'settings', theme: 'dark', layer: 'plan' },
+  settings: { id: 'settings', theme: 'dark', layer: 'plan', lang: null },
   data: null,            // { v, at, title, count, exits } : la base issue de la carte
   user: [],              // exits ajoutés par l'utilisateur
   exits: [], byId: new Map(),
@@ -284,22 +282,22 @@ function relinkMine() {
   return { moved, lost };
 }
 async function checkUpdate(manual) {
-  if (!navigator.onLine) { if (manual) toast('Pas de réseau'); return; }
+  if (!navigator.onLine) { if (manual) toast(t('Pas de réseau')); return; }
   try {
     const r = await fetch('/api/exits?v=' + encodeURIComponent(S.data?.v || ''));
-    if (r.status === 304) { if (manual) toast('La base est à jour'); return; }
+    if (r.status === 304) { if (manual) toast(t('La base est à jour')); return; }
     if (!r.ok) throw new Error();
     const d = await r.json();
-    if (!d.exits?.length || d.v === S.data?.v) { if (manual) toast('La base est à jour'); return; }
+    if (!d.exits?.length || d.v === S.data?.v) { if (manual) toast(t('La base est à jour')); return; }
     const before = new Set((S.data?.exits || []).map(e => e.id));
     // garde-fou : un lien topo déjà connu n'est jamais perdu par une base serveur moins complète
     for (const e of d.exits) if (!e.u) { const old = S.byId.get(e.id); if (old?.u && !old.user) e.u = old.u; }
     S.data = d; await DB.put('kv', { id: 'data', data: d }); rebuildIndex();
     const added = d.exits.filter(e => !before.has(e.id)).length, rl = relinkMine();
-    toast(added ? `Base mise à jour : ${added} exit${added > 1 ? 's' : ''} nouveau${added > 1 ? 'x' : ''} ou modifié${added > 1 ? 's' : ''}` : 'Base mise à jour');
+    toast(added ? tn(added, 'Base mise à jour : {n} exit nouveau ou modifié', 'Base mise à jour : {n} exits nouveaux ou modifiés') : t('Base mise à jour'));
     if (rl.lost) console.warn(rl.lost, 'éléments personnels sans exit correspondant');
     refreshMarkers(); render();
-  } catch { if (manual) toast('Mise à jour impossible pour le moment'); }
+  } catch { if (manual) toast(t('Mise à jour impossible pour le moment')); }
 }
 
 // ===== Géographie =====
@@ -309,13 +307,13 @@ function bearing(from, to) {
   const y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
   return (Math.atan2(y, x) / r + 360) % 360;
 }
-const compass = deg => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8];
+const compass = deg => t(['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8]);
 const fmtKm = m => m < 1000 ? `${fr(m)} m` : m < 10000 ? `${fr(m / 1000, 1)} km` : `${fr(m / 1000)} km`;
 function locate() {
   return new Promise((res, rej) => {
-    if (!navigator.geolocation) return rej(new Error("La localisation n'est pas disponible sur cet appareil."));
+    if (!navigator.geolocation) return rej(new Error(t("La localisation n'est pas disponible sur cet appareil.")));
     navigator.geolocation.getCurrentPosition(p => { S.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; res(S.pos); },
-      () => rej(new Error('Position indisponible : autorise la localisation pour BASE Topo.')), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+      () => rej(new Error(t('Position indisponible : autorise la localisation pour BASE Topo.'))), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   });
 }
 
@@ -324,7 +322,7 @@ const TYPE_GROUPS = { SL: /\bs\.?l\b|static/i, GB: /\bgb\b|grande?\s*boucle/i, S
 const TYPE_LABELS = { SL: 'Static-line (SL)', GB: 'GB', SD: 'Slider down (SD)', ALM: 'À la main', WS: 'Wingsuit' };
 const hasFilters = () => { const f = S.filters; return !!(f.q || f.country || f.hmin || f.type || f.status || f.topo); };
 function matchExit(e, f = S.filters) {
-  if (f.q) { const q = f.q.toLowerCase(); if (!`${e.n} ${e.c || ''} ${e.t || ''}`.toLowerCase().includes(q)) return false; }
+  if (f.q) { const q = f.q.toLowerCase(); if (!`${e.n} ${e.c || ''} ${e.c ? tc(e.c) : ''} ${e.t || ''}`.toLowerCase().includes(q)) return false; }
   if (f.country && (e.c || 'Autres pays') !== f.country) return false;
   if (f.hmin && !(e.h >= +f.hmin)) return false;
   if (f.type && !(e.t && TYPE_GROUPS[f.type].test(e.t))) return false;

@@ -50,7 +50,7 @@ function refreshMarkers() {
   }
   M.cluster.addLayers(layers);
   const b = $('#mapFilter');
-  if (b) { b.hidden = !hasFilters(); b.innerHTML = `${fr(list.length)} exits filtrés <button class="link" data-act="clearFilters">Effacer</button>`; }
+  if (b) { b.hidden = !hasFilters(); b.innerHTML = `${t('{n} exits filtrés', { n: fr(list.length) })} <button class="link" data-act="clearFilters">${t('Effacer')}</button>`; }
 }
 function restyle(id) { const e = exitById(id), mk = M.markers.get(id); if (e && mk) mk.setStyle(markerStyle(e)); }
 
@@ -59,13 +59,13 @@ function openSheet(id) {
   const e = exitById(id); if (!e) return;
   const prev = M.selected; M.selected = id; if (prev) restyle(prev); restyle(id);
   const m = mineOf(id), d = S.pos ? dist(S.pos, e) : null;
-  const info = [e.h ? `${e.h} m` : null, e.t, e.c].filter(Boolean).join(', ');
+  const info = [e.h ? `${e.h} m` : null, e.t, e.c && tc(e.c)].filter(Boolean).join(', ');
   $('#sheet').innerHTML = `<div class="sheet-in">
     <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><h3 style="margin:0">${esc(e.n)}</h3>
     <div class="muted small">${esc(info)}${d != null ? ` · ${fmtKm(d)} ${compass(bearing(S.pos, e))}` : ''}</div></div>
-    <button class="iconbtn" data-act="fav" data-id="${id}" aria-pressed="${!!m.fav}" aria-label="Favori">${m.fav ? '★' : '☆'}</button></div>
-    <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-act="nav" data-to="#/exit/${id}">Fiche${e.u ? ' et topo' : ''}</button>
-    <button class="btn" data-act="weather" data-id="${id}">Météo</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">Itinéraire</a></div></div>`;
+    <button class="iconbtn" data-act="fav" data-id="${id}" aria-pressed="${!!m.fav}" aria-label="${t('Favori')}">${m.fav ? '★' : '☆'}</button></div>
+    <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-act="nav" data-to="#/exit/${id}">${t(e.u ? 'Fiche et topo' : 'Fiche')}</button>
+    <button class="btn" data-act="weather" data-id="${id}">${t('Météo')}</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">${t('Itinéraire')}</a></div></div>`;
   $('#sheet').hidden = false;
 }
 function closeSheet() { const prev = M.selected; M.selected = null; if (prev) restyle(prev); const s = $('#sheet'); if (s) s.hidden = true; }
@@ -92,12 +92,12 @@ async function showMe() {
 const navUrl = e => `https://www.google.com/maps/dir/?api=1&destination=${e.a},${e.o}`;
 
 async function addExitAt(lat, lon) {
-  const r = await ask({ title: 'Ajouter un exit ici', text: `${lat.toFixed(5)}, ${lon.toFixed(5)}. Il restera sur ton appareil et dans tes sauvegardes.`, ok: 'Ajouter',
-    fields: [{ name: 'n', label: 'Nom', required: true }, { name: 'h', label: 'Hauteur en mètres (facultatif)', type: 'number' }, { name: 't', label: 'Type (facultatif)', value: '' }] });
+  const r = await ask({ title: t('Ajouter un exit ici'), text: t('{p}. Il restera sur ton appareil et dans tes sauvegardes.', { p: `${lat.toFixed(5)}, ${lon.toFixed(5)}` }), ok: t('Ajouter'),
+    fields: [{ name: 'n', label: t('Nom'), required: true }, { name: 'h', label: t('Hauteur en mètres (facultatif)'), type: 'number' }, { name: 't', label: t('Type (facultatif)'), value: '' }] });
   if (!r?.n?.trim()) return;
   const e = { id: uid('u'), n: r.n.trim(), a: +lat.toFixed(6), o: +lon.toFixed(6), user: true, ...(+r.h > 0 ? { h: Math.round(+r.h) } : {}), ...(r.t?.trim() ? { t: r.t.trim() } : {}) };
   await DB.put('userExits', e); S.user.push(e); rebuildIndex(); refreshMarkers();
-  toast('Exit ajouté'); openSheet(e.id);
+  toast(t('Exit ajouté')); openSheet(e.id);
 }
 
 // Recherche rapide sur la carte
@@ -105,7 +105,7 @@ function mapSearch(q) {
   const box = $('#mapResults'); if (!box) return;
   q = q.trim().toLowerCase();
   if (q.length < 2) { box.hidden = true; return; }
-  const r = S.exits.filter(e => e.n.toLowerCase().includes(q)).sort((a, b) => a.n.toLowerCase().indexOf(q) - b.n.toLowerCase().indexOf(q) || a.n.localeCompare(b.n, 'fr')).slice(0, 8);
-  box.innerHTML = r.length ? r.map(e => `<button class="item" data-act="focus" data-id="${e.id}"><span class="dot" style="background:${e.user ? '#FF4081' : e.k || 'var(--primary)'}"></span><span style="flex:1;min-width:0"><span class="t">${esc(e.n)}</span><br><span class="d">${esc([e.h ? e.h + ' m' : '', e.c].filter(Boolean).join(', '))}</span></span></button>`).join('') : '<p class="muted small" style="padding:10px 12px;margin:0">Aucun exit trouvé</p>';
+  const r = S.exits.filter(e => e.n.toLowerCase().includes(q)).sort((a, b) => a.n.toLowerCase().indexOf(q) - b.n.toLowerCase().indexOf(q) || a.n.localeCompare(b.n, lang())).slice(0, 8);
+  box.innerHTML = r.length ? r.map(e => `<button class="item" data-act="focus" data-id="${e.id}"><span class="dot" style="background:${e.user ? '#FF4081' : e.k || 'var(--primary)'}"></span><span style="flex:1;min-width:0"><span class="t">${esc(e.n)}</span><br><span class="d">${esc([e.h ? e.h + ' m' : '', e.c && tc(e.c)].filter(Boolean).join(', '))}</span></span></button>`).join('') : '<p class="muted small" style="padding:10px 12px;margin:0">' + t('Aucun exit trouvé') + '</p>';
   box.hidden = false;
 }

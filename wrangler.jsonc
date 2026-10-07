@@ -8,5 +8,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/topo", "/api/*"]
   },
+  // Workers AI : traduction automatique des pages du wiki (modèle m2m100, offre gratuite suffisante)
+  "ai": { "binding": "AI" },
   "observability": { "enabled": false }
 }

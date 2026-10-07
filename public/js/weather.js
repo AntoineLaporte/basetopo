@@ -49,7 +49,7 @@ async function openWeather(id) {
   const st = { day: 0, alt: null, data: null };
   const w = document.createElement('div');
   w.className = 'wx-pop';
-  w.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-label="Météo à l'exit"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><h3 style="margin:0">Météo · ${esc(e.n)}</h3><div class="muted small" data-alt>Chargement de la prévision…</div></div><button class="btn ghost" data-x aria-label="Fermer">Fermer</button></div><div data-body></div></div>`;
+  w.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-label="${t("Météo à l'exit")}"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><h3 style="margin:0">${t('Météo · {n}', { n: esc(e.n) })}</h3><div class="muted small" data-alt>${t('Chargement de la prévision…')}</div></div><button class="btn ghost" data-x>${t('Fermer')}</button></div><div data-body></div></div>`;
   const close = () => { w.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = ev => { if (ev.key === 'Escape') close(); };
   w.addEventListener('click', ev => { if (ev.target === w || ev.target.closest('[data-x]')) close(); const b = ev.target.closest('[data-day]'); if (b) { st.day = +b.dataset.day; draw(); } });
@@ -60,34 +60,34 @@ async function openWeather(id) {
 
   function draw() {
     const d = st.data, h = d.hourly, alt = st.alt, land = e.h ? alt - e.h : null;
-    w.querySelector('[data-alt]').innerHTML = `<label>Altitude de l'exit <input type="number" name="alt" value="${alt}" min="1" step="10" class="num" style="width:90px;padding:4px 8px;font-size:15px"> m</label>${e.h ? ` · atterro vers ${fr(land)} m` : ''}`;
+    w.querySelector('[data-alt]').innerHTML = `<label>${t("Altitude de l'exit")} <input type="number" name="alt" value="${alt}" min="1" step="10" class="num" style="width:90px;padding:4px 8px;font-size:15px"> m</label>${e.h ? t(' · atterro vers {m} m', { m: fr(land) }) : ''}`;
     const days = [...new Set(h.time.map(t => t.slice(0, 10)))];
     const nowKey = new Date(Date.now() + (d.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 13); // heure locale de l'exit
     const rows = h.time.map((t, i) => ({ t, i })).filter(r => r.t.startsWith(days[st.day]) && +r.t.slice(11, 13) >= 5 && +r.t.slice(11, 13) <= 22 && (st.day || r.t.slice(0, 13) >= nowKey));
     const cur = h.time.findIndex(t => t.slice(0, 13) === nowKey), ci = cur < 0 ? 0 : cur, cw = wxAt(h, ci, alt);
-    const dayLabel = k => cap(new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }));
+    const dayLabel = k => cap(new Date(k + 'T12:00').toLocaleDateString(loc(), { weekday: 'long', day: 'numeric' }));
     w.querySelector('[data-body]').innerHTML = `
       <div class="metrics" style="margin:12px 0 8px">
-        <div class="metric"><div class="v">${cw ? `${fr(cw.speed)}<small>km/h</small>` : '–'}</div><div class="l">Vent à l'exit${cw ? `, ${compass(cw.dir)}` : ''}</div></div>
-        <div class="metric"><div class="v">${fr(h.wind_gusts_10m[ci])}<small>km/h</small></div><div class="l">Rafales au sol</div></div>
-        <div class="metric"><div class="v">${cw?.temp != null ? `${fr(cw.temp)}<small>°C</small>` : '–'}</div><div class="l">${esc(WX_CODES[h.weather_code[ci]] || 'Temps')}</div></div>
+        <div class="metric"><div class="v">${cw ? `${fr(cw.speed)}<small>km/h</small>` : '–'}</div><div class="l">${t("Vent à l'exit")}${cw ? `, ${compass(cw.dir)}` : ''}</div></div>
+        <div class="metric"><div class="v">${fr(h.wind_gusts_10m[ci])}<small>km/h</small></div><div class="l">${t('Rafales au sol')}</div></div>
+        <div class="metric"><div class="v">${cw?.temp != null ? `${fr(cw.temp)}<small>°C</small>` : '–'}</div><div class="l">${esc(t(WX_CODES[h.weather_code[ci]] || 'Temps'))}</div></div>
       </div>
-      <div class="chips">${days.map((k, j) => `<button class="chip" data-day="${j}" aria-pressed="${st.day === j}">${j ? dayLabel(k) : "Aujourd'hui"}</button>`).join('')}</div>
-      <div class="tablewrap"><table class="start wx"><thead><tr><th>Heure</th><th>Ciel</th><th>Vent exit</th>${e.h ? '<th>Vent atterro</th>' : ''}<th>Rafales sol</th><th>Pluie</th><th>Temp. exit</th></tr></thead><tbody>
-      ${rows.map(({ t, i }) => { const we = wxAt(h, i, alt), wl = e.h ? wxAt(h, i, land) : null; return `<tr${i === cur ? ' class="now"' : ''}><td class="num">${t.slice(11, 13)} h</td><td>${esc(WX_CODES[h.weather_code[i]] || '')}</td><td>${wxWind(we)}</td>${e.h ? `<td>${wxWind(wl)}</td>` : ''}<td class="num wx-${wxLevel(h.wind_gusts_10m[i])}">${fr(h.wind_gusts_10m[i])}</td><td class="num">${h.precipitation_probability?.[i] != null ? fr(h.precipitation_probability[i]) + ' %' : fr(h.precipitation[i], 1) + ' mm'}</td><td class="num">${we?.temp != null ? fr(we.temp) + '°' : '–'}</td></tr>`; }).join('') || `<tr><td colspan="7" class="muted">Plus de prévision pour aujourd'hui.</td></tr>`}
+      <div class="chips">${days.map((k, j) => `<button class="chip" data-day="${j}" aria-pressed="${st.day === j}">${j ? dayLabel(k) : t("Aujourd'hui")}</button>`).join('')}</div>
+      <div class="tablewrap"><table class="start wx"><thead><tr><th>${t('Heure')}</th><th>${t('Ciel')}</th><th>${t('Vent exit')}</th>${e.h ? `<th>${t('Vent atterro')}</th>` : ''}<th>${t('Rafales sol')}</th><th>${t('Pluie')}</th><th>${t('Temp. exit')}</th></tr></thead><tbody>
+      ${rows.map(({ t: hh, i }) => { const we = wxAt(h, i, alt), wl = e.h ? wxAt(h, i, land) : null; return `<tr${i === cur ? ' class="now"' : ''}><td class="num">${hh.slice(11, 13)} h</td><td>${esc(t(WX_CODES[h.weather_code[i]] || ''))}</td><td>${wxWind(we)}</td>${e.h ? `<td>${wxWind(wl)}</td>` : ''}<td class="num wx-${wxLevel(h.wind_gusts_10m[i])}">${fr(h.wind_gusts_10m[i])}</td><td class="num">${h.precipitation_probability?.[i] != null ? fr(h.precipitation_probability[i]) + ' %' : fr(h.precipitation[i], 1) + ' mm'}</td><td class="num">${we?.temp != null ? fr(we.temp) + '°' : '–'}</td></tr>`; }).join('') || `<tr><td colspan="7" class="muted">${t("Plus de prévision pour aujourd'hui.")}</td></tr>`}
       </tbody></table></div>
-      <p class="small muted" style="margin-bottom:0">Vent en km/h, flèche dans le sens où il souffle, lettres d'où il vient. Vent à l'exit et à l'atterro interpolés en air libre depuis les niveaux de pression du modèle ; les rafales sont celles du modèle au sol. Le relief local (falaise, vallée, brise) peut tout changer : c'est une indication, à confirmer sur place. Prévision <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>, mise à jour à ${fTime.format(new Date(st.at))}.</p>`;
+      <p class="small muted" style="margin-bottom:0">${t("Vent en km/h, flèche dans le sens où il souffle, lettres d'où il vient. Vent à l'exit et à l'atterro interpolés en air libre depuis les niveaux de pression du modèle ; les rafales sont celles du modèle au sol. Le relief local (falaise, vallée, brise) peut tout changer : c'est une indication, à confirmer sur place. Prévision {src}, mise à jour à {t}.", { src: '<a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>', t: fTime.format(new Date(st.at)) })}</p>`;
   }
 
   try {
     const c = wxCache.get(id);
     if (c && Date.now() - c.at < 30 * 60000) { st.data = c.data; st.at = c.at; }
     else {
-      if (!navigator.onLine) throw new Error('pas de réseau');
+      if (!navigator.onLine) throw new Error(t('pas de réseau'));
       const r = await fetch(wxUrl(e));
-      if (!r.ok) throw new Error('erreur ' + r.status);
+      if (!r.ok) throw new Error(t('erreur {n}', { n: r.status }));
       st.data = await r.json(); st.at = Date.now();
-      if (!st.data.hourly?.time?.length) throw new Error('réponse vide');
+      if (!st.data.hourly?.time?.length) throw new Error(t('réponse vide'));
       wxCache.set(id, { at: st.at, data: st.data, alt: c?.alt });
     }
     if (!w.isConnected) return;
@@ -97,6 +97,6 @@ async function openWeather(id) {
   } catch (err) {
     if (!w.isConnected) return;
     w.querySelector('[data-alt]').textContent = '';
-    w.querySelector('[data-body]').innerHTML = `<div class="note err">Météo indisponible pour le moment (${esc(err.message || 'pas de réseau')}).</div>`;
+    w.querySelector('[data-body]').innerHTML = `<div class="note err">${t('Météo indisponible pour le moment ({e}).', { e: esc(err.message || t('pas de réseau')) })}</div>`;
   }
 }

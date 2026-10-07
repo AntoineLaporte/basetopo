@@ -9,6 +9,10 @@ Un seul Worker Cloudflare :
   (au plus toutes les 12 h), la convertit et la fournit à l'app, qui se met à jour toute seule ;
 - `GET /topo?u=…` : relaie les topos de base-jump.org et aesbase (cache 7 jours) ; avec `&format=html`, la page mise en forme par le wiki, affichée dans la fiche.
 
+- `GET /topo?u=…&format=html&lang=en` : la même page traduite automatiquement (Workers AI, modèle m2m100, binding `AI` dans `wrangler.jsonc`), mise en cache 7 jours.
+
+L'interface existe en français et en anglais (Réglages > Langue) ; les textes sont dans `public/js/i18n.js`.
+
 Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle reste dans le navigateur de chaque utilisateur.
 
 ## Structure
