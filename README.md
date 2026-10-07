@@ -30,6 +30,7 @@ Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle res
 ## Publier une nouvelle version
 
 Change `VERSION` en haut de `public/sw.js`, sinon les téléphones garderont l'ancienne version plus longtemps.
+Si tu modifies `worker/kml.js`, augmente aussi `KML_FORMAT` dans `worker/index.js`, sinon le Worker sert encore jusqu'à 12 h la base convertie par l'ancien code.
 Pour rafraîchir la copie intégrée de la base : exporte le KML de la carte puis `npm run data -- chemin/vers/export.kml`.
 
 ## Sur ton ordinateur (facultatif)

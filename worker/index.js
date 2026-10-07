@@ -5,6 +5,8 @@ import { kmlToExits } from './kml.js';
 const MAP_ID = '1aQJGOAsejCzPGXnU82ydeQTHWv4';
 const KML_URL = `https://www.google.com/maps/d/kml?mid=${MAP_ID}&forcekml=1`;
 const EXITS_TTL = 12 * 3600;      // la carte est relue au plus toutes les 12 h
+// À augmenter à chaque changement de worker/kml.js : sinon la base convertie par l'ancien code reste servie jusqu'à 12 h
+export const KML_FORMAT = 2;
 const TOPO_TTL = 7 * 24 * 3600;   // un topo est gardé 7 jours
 const UA = 'BASETopo/1.0 (+https://basetopo.app)';
 
@@ -56,7 +58,7 @@ export async function handleTopo(request, fetchImpl = fetch, cache = globalThis.
 // GET /api/exits?v=<version connue> -> 304 si rien n'a changé, sinon la base complète
 export async function handleExits(request, fetchImpl = fetch, cache = globalThis.caches?.default) {
   const known = new URL(request.url).searchParams.get('v');
-  const cacheKey = new Request('https://cache.basetopo/exits');
+  const cacheKey = new Request(`https://cache.basetopo/exits-v${KML_FORMAT}`);
   let res = cache && await cache.match(cacheKey);
   if (!res) {
     const r = await fetchImpl(KML_URL, { headers: { 'User-Agent': UA } });
