@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { handleTopo, handleExits, titleFromUrl, translateWikitext } from '../worker/index.js';
+import { handleTopo, handleExits, titleFromUrl, translateWikitext, laserTablesFromHtml } from '../worker/index.js';
 import { kmlToExits, exitId } from '../worker/kml.js';
 
 const KML = fs.readFileSync(new URL('./fixtures/exits.kml', import.meta.url), 'utf8');
@@ -46,6 +46,17 @@ test('traduction du topo (lang=en)', async () => {
   const same = await handleTopo(new Request('https://x/topo?lang=fr&u=' + encodeURIComponent('https://www.base-jump.org/topo/index.php?title=A')), fake, null, ai);
   assert.equal(same.headers.get('X-Translated'), null);
   assert.equal(await same.text(), wiki);
+});
+test('tableaux laser lus dans la page affichée par le wiki (format=laser)', async () => {
+  // comme 20 (San Martino) : légende, 3 colonnes, unités collées, colonne commentaire vide
+  const page = '<h2><span class="mw-headline" id="Exit">Exit</span></h2><p>GPS: 46.30, 11.85</p><table class="wikitable"><caption>Infos laser\n</caption><tbody><tr><th>Deniv</th><th>Avancée</th><th>Commentaire</th></tr><tr><td>246m</td><td>16m</td><td></td></tr><tr><td>335m</td><td>135m</td><td></td></tr><tr><td>390m</td><td>200m\n</td><td></td></tr></tbody></table><table><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>';
+  const calls = [];
+  const fake = async u => { calls.push(u); return new Response(u.includes('action=raw') ? '{{Laser|246|16}}' : page); };
+  const r = await handleTopo(new Request('https://x/topo?format=laser&u=' + encodeURIComponent('https://www.base-jump.org/topo/index.php?title=20_(San_Martino)#Exit')), fake, null);
+  assert.deepEqual(await r.json(), [{ title: 'Infos laser', pts: [{ h: 246, d: 16 }, { h: 335, d: 135 }, { h: 390, d: 200 }] }]);
+  assert.match(calls.at(-1), /title=20_\(San_Martino\)&action=render/);
+  // texte « laser » juste avant un tableau sans légende
+  assert.equal(laserTablesFromHtml('<p>Mesures laser :</p><table><tr><td>10 m</td><td>2 m</td></tr><tr><td>50 m</td><td>8 m</td></tr></table>')[0].pts.length, 2);
 });
 test('traduction : longs paragraphes découpés, erreur du modèle sans perte', async () => {
   const long = 'Phrase numéro un assez longue pour remplir. '.repeat(30);

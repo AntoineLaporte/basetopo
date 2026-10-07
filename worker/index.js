@@ -29,14 +29,28 @@ export function titleFromUrl(u) {
 export const WIKI_LANG = { 'www.base-jump.org': 'fr', 'aesbase.miraheze.org': 'es' };
 const TARGET_LANGS = ['fr', 'en'];
 
-// GET /topo?u=<page du wiki>[&lang=en]
+// GET /topo?u=<page du wiki>[&lang=en | &format=laser]
 // lang : topo traduit automatiquement (Workers AI) si la langue du wiki est différente ; en-tête X-Translated
+// format=laser : tableaux « Infos laser » lus dans la page telle que le wiki l'affiche (JSON), quelle que soit
+// leur écriture dans le wikitexte (tableau, modèle, HTML)
 export async function handleTopo(request, fetchImpl = fetch, cache = globalThis.caches?.default, ai = null) {
   const url = new URL(request.url), params = url.searchParams, u = params.get('u');
   let host, title;
   try { host = new URL(u).hostname; title = titleFromUrl(u); } catch { return new Response('Adresse invalide', { status: 400 }); }
   if (!WIKIS[host] || !title) return new Response('Source non autorisée', { status: 400 });
   const lang = params.get('lang'), from = WIKI_LANG[host];
+  if (params.get('format') === 'laser') {
+    const key = new Request(`https://cache.basetopo/topo-laser/${host}/${encodeURIComponent(title)}`);
+    const hit = cache && await cache.match(key);
+    if (hit) return hit;
+    const raw = await fetchRaw(host, title, fetchImpl);
+    if (raw instanceof Response) return raw;
+    const r = await fetchImpl(WIKIS[host](raw.title, 'render'), { headers: { 'User-Agent': UA } });
+    if (!r.ok) return new Response('Wiki indisponible', { status: 502 });
+    const res = new Response(JSON.stringify(laserTablesFromHtml(await r.text())), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${TOPO_TTL}` } });
+    if (cache) await cache.put(key, res.clone());
+    return res;
+  }
   if (ai && TARGET_LANGS.includes(lang) && lang !== from) {
     const key = new Request(`https://cache.basetopo/topo-${lang}/${host}/${encodeURIComponent(title)}`);
     const hit = cache && await cache.match(key);
@@ -51,6 +65,15 @@ export async function handleTopo(request, fetchImpl = fetch, cache = globalThis.
   const cacheKey = new Request(`https://cache.basetopo/topo/${host}/${encodeURIComponent(title)}`);
   const hit = cache && await cache.match(cacheKey);
   if (hit) return hit;
+  const raw = await fetchRaw(host, title, fetchImpl);
+  if (raw instanceof Response) return raw;
+  const res = new Response(raw.text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': `public, max-age=${TOPO_TTL}` } });
+  if (cache) await cache.put(cacheKey, res.clone());
+  return res;
+}
+
+// Wikitexte d'une page, en suivant au plus deux redirections ; renvoie { text, title } ou une réponse d'erreur
+async function fetchRaw(host, title, fetchImpl) {
   let text = null;
   for (let hop = 0; hop < 2; hop++) {
     const r = await fetchImpl(WIKIS[host](title), { headers: { 'User-Agent': UA } });
@@ -61,9 +84,30 @@ export async function handleTopo(request, fetchImpl = fetch, cache = globalThis.
     if (!redirect) break;
     title = redirect[1].trim().replace(/ /g, '_');
   }
-  const res = new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': `public, max-age=${TOPO_TTL}` } });
-  if (cache) await cache.put(cacheKey, res.clone());
-  return res;
+  return { text, title };
+}
+
+// Tableaux laser d'une page HTML : légende, en-tête ou texte juste avant contenant « laser » ;
+// colonne 1 = hauteur sous l'exit, colonne 2 = avancée du terrain. Même résultat que laserTablesFromWiki côté app.
+export function laserTablesFromHtml(html) {
+  const txt = s => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  const num = s => { const m = txt(s).replace(/(\d),(\d)/g, '$1.$2').replace(/[−–]/g, '-').match(/-?\s*\d+(?:\.\d+)?/); return m ? +m[0].replace(/\s/g, '') : null; };
+  const out = [];
+  let end = 0;
+  for (const m of html.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+    const t = m[0], cap = txt((t.match(/<caption[^>]*>([\s\S]*?)<\/caption>/i) || [])[1] || '');
+    const prev = txt(html.slice(Math.max(end, m.index - 400), m.index)).slice(-200);
+    end = m.index + t.length;
+    const head = [], pts = [];
+    for (const r of t.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)) {
+      const cells = [...r[0].matchAll(/<t([dh])\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => c[2]);
+      const a = cells.length >= 2 ? num(cells[0]) : null, b = cells.length >= 2 ? num(cells[1]) : null;
+      if (a != null && b != null) pts.push({ h: Math.abs(a), d: b }); else head.push(cells.map(txt).join(' '));
+    }
+    const title = cap || (prev.match(/([^.:]*laser[^.:]*)/i) || [])[1]?.trim().slice(-40) || 'Infos laser';
+    if (/laser/i.test(`${cap} ${head.join(' ')} ${prev}`) && pts.length >= 2) out.push({ title, pts: pts.sort((x, y) => x.h - y.h) });
+  }
+  return out;
 }
 
 // Traduction d'un topo en wikitexte : la structure (titres, listes, tableaux, liens externes) est gardée,
