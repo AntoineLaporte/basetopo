@@ -65,7 +65,7 @@ export async function handleExits(request, fetchImpl = fetch, cache = globalThis
     if (!r.ok) return new Response('Carte source indisponible', { status: 502 });
     const data = kmlToExits(await r.text());
     if (data.count < 100) return new Response('Carte source illisible', { status: 502 }); // garde-fou si Google change son format
-    data.at = new Date().toISOString();
+    data.at = new Date().toISOString(); data.fmt = KML_FORMAT;
     res = new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${EXITS_TTL}`, 'X-Exits-Version': data.v } });
     if (cache) await cache.put(cacheKey, res.clone());
   }

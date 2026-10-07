@@ -130,6 +130,8 @@ function viewSettings() {
     <div class="list">${Object.entries(tc).sort((a, b) => b[1] - a[1]).map(([c, n]) => { const have = withTopo.filter(e => (e.c || 'Autres pays') === c && saved.has(e.u)).length;
       return `<div class="item"><span style="flex:1"><span class="t">${esc(c)}</span><br><span class="d">${have} / ${n} topos sur l'appareil</span></span>${have < n ? `<button class="btn ghost" data-act="topoDl" data-v="${esc(c)}" ${dl ? 'disabled' : ''}>Télécharger</button>` : '<span class="badge ok">complet</span>'}</div>`; }).join('')}</div>
     <h2>Base d'exits</h2><dl class="kv panel"><dt>Exits</dt><dd class="num">${fr(d.count || d.exits?.length || 0)}${S.user.length ? ` + ${S.user.length} ajoutés par toi` : ''}</dd>
+      <dt>Avec topo</dt><dd class="num">${fr((d.exits || []).filter(e => e.u).length)}</dd>
+      <dt>Version</dt><dd class="num">${esc(d.v || '?')} · format ${esc(d.fmt || 1)}</dd>
       <dt>Mise à jour</dt><dd>${d.at ? new Date(d.at).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'inconnue'}</dd>
       <dt>Source</dt><dd><a href="https://www.google.com/maps/d/viewer?mid=1aQJGOAsejCzPGXnU82ydeQTHWv4" target="_blank" rel="noopener">${esc(d.title || 'Liste des exits en France et dans le monde')}</a></dd></dl>
     <button class="btn" data-act="update">Vérifier les mises à jour</button>

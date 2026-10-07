@@ -292,6 +292,8 @@ async function checkUpdate(manual) {
     const d = await r.json();
     if (!d.exits?.length || d.v === S.data?.v) { if (manual) toast('La base est à jour'); return; }
     const before = new Set((S.data?.exits || []).map(e => e.id));
+    // garde-fou : un lien topo déjà connu n'est jamais perdu par une base serveur moins complète
+    for (const e of d.exits) if (!e.u) { const old = S.byId.get(e.id); if (old?.u && !old.user) e.u = old.u; }
     S.data = d; await DB.put('kv', { id: 'data', data: d }); rebuildIndex();
     const added = d.exits.filter(e => !before.has(e.id)).length, rl = relinkMine();
     toast(added ? `Base mise à jour : ${added} exit${added > 1 ? 's' : ''} nouveau${added > 1 ? 'x' : ''} ou modifié${added > 1 ? 's' : ''}` : 'Base mise à jour');
