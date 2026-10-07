@@ -48,7 +48,7 @@ function drawTerrain(cv, pts) {
   if (!cv) return;
   const s = laserSeries(pts), maxH = Math.max(...pts.map(p => p.h));
   const c = makeChart(cv, {
-    x: s.x, monotonic: false, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m',
+    x: s.x, monotonic: false, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m',
     series: [{ ...s, color: '--primary' }, { x: [0, 0], y: [0, -maxH], color: '--muted', width: 1, dash: [4, 4] }],
     tip: i => [t("{h} m sous l'exit", { h: fr(-s.y[i]) }), t('avancée {d} m', { d: fr(s.x[i]) })],
   });

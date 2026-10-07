@@ -108,7 +108,7 @@ const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" targe
 function mountExit(id) {
   mountTopo(); mountPhotos('x:' + id);
   const m = S.mine.get(id), cv = $('#cLaser');
-  if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }], noCursor: true, xMin: 0, yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
+  if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }], noCursor: true, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
 }
 
 // ===== Réglages =====

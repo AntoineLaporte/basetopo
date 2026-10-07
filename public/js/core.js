@@ -53,10 +53,9 @@ function makeChart(canvas, cfg) {
   const P = { l: 44, r: 10, t: 34, b: 22 };
   let geo = null;
   function draw() {
-    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth;
+    let h = canvas.clientHeight;
     if (!w) return;
-    canvas.width = w * dpr; canvas.height = h * dpr;
-    const c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     const xs = cfg.x || cfg.series[0].x, n = xs.length; if (n < 2) return;
     let xMin = Infinity, xMax = -Infinity; for (const s of cfg.series) for (const v of (s.x || xs)) { if (v < xMin) xMin = v; if (v > xMax) xMax = v; }
     if (cfg.xMin != null) xMin = cfg.xMin;
@@ -67,6 +66,15 @@ function makeChart(canvas, cfg) {
       const pad = (hi - lo) * 0.06 || 1;
       if (yMin == null) yMin = lo - pad; if (yMax == null) yMax = hi + pad;
     }
+    // cfg.equal : même échelle sur les deux axes (profil de terrain) ; la hauteur du graphique suit,
+    // entre 150 et 460 px, et l'axe trop court est prolongé pour garder l'échelle
+    if (cfg.equal) {
+      const pw = w - P.l - P.r, xsp = xMax - xMin || 1, ysp = yMax - yMin || 1, want = pw * ysp / xsp, ph = Math.max(150, Math.min(460, want));
+      if (ph > want) yMin = yMax - ph * xsp / pw; else if (ph < want) xMax = xMin + pw * ysp / ph;
+      h = Math.round(ph + P.t + P.b); canvas.style.height = h + 'px';
+    }
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    const c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     const X = v => P.l + (v - xMin) / (xMax - xMin || 1) * (w - P.l - P.r);
     const Y = v => P.t + (1 - (v - yMin) / (yMax - yMin || 1)) * (h - P.t - P.b);
     geo = { X, Y, xMin, xMax, w, h };
