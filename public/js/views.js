@@ -182,6 +182,7 @@ async function restoreBackup(file) {
 }
 
 // ===== Actions =====
+async function setLang(l) { S.settings.lang = l; await saveSettings(); applyLang(); refreshMarkers(); if (M.selected) openSheet(M.selected); render(); }
 const ACT = {
   nav: el => go(el.dataset.to),
   back: () => { if (history.length > 1 && S.ui.navCount > 1) history.back(); else go('#/map'); },
@@ -218,7 +219,8 @@ const ACT = {
     for (const p of await photosOf('x:' + id)) await DB.del('photos', p.id);
     S.user = S.user.filter(e => e.id !== id); rebuildIndex(); refreshMarkers(); toast(t('Exit supprimé')); go('#/mine');
   },
-  lang: async el => { S.settings.lang = el.dataset.v; await saveSettings(); applyLang(); refreshMarkers(); if (M.selected) openSheet(M.selected); render(); },
+  lang: el => setLang(el.dataset.v),
+  langCycle: () => { const k = Object.keys(LANGS); setLang(k[(k.indexOf(lang()) + 1) % k.length]); toast(LANGS[lang()]); },
   theme: async el => { S.settings.theme = el.dataset.v; await saveSettings(); applyTheme(); render(); },
   update: () => checkUpdate(true),
   topoDl: el => downloadTopos(el.dataset.v),

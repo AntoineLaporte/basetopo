@@ -18,7 +18,8 @@ function defaultLang() { return /^fr\b/i.test(navigator.language || 'fr') ? 'fr'
 function applyLang() {
   document.documentElement.lang = lang();
   const s = $('#mapSearch'); if (s) { s.placeholder = t('Chercher un exit'); s.setAttribute('aria-label', t('Chercher un exit')); }
-  for (const [act, l] of [['layerCycle', 'Fond de carte'], ['locateMap', 'Ma position']]) { const b = $(`[data-act=${act}]`); if (b) { b.title = t(l); b.setAttribute('aria-label', t(l)); } }
+  const code = $('#langCode'); if (code) code.textContent = lang().toUpperCase();
+  for (const [act, l] of [['layerCycle', 'Fond de carte'], ['locateMap', 'Ma position'], ['langCycle', 'Langue']]) { const b = $(`[data-act=${act}]`); if (b) { b.title = t(l); b.setAttribute('aria-label', t(l)); } }
   $('#map')?.setAttribute('aria-label', t('Carte des exits'));
 }
 
