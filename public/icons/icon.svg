@@ -11,8 +11,8 @@
   <g transform="translate(360 350) rotate(42) scale(1.45)" stroke-linecap="round" stroke-linejoin="round">
     <path d="M-30 4L-74 -6M-30 10L-72 22" stroke="#fff" stroke-width="13" fill="none"/>
     <path d="M-32 6H22" stroke="#fff" stroke-width="26" fill="none"/>
-    <path d="M16 12L-28 18" stroke="#90A4AE" stroke-width="13" fill="none"/>
-    <path d="M16 12L-28 18" stroke="#fff" stroke-width="8" fill="none"/>
+    <path d="M16 12L-36 20" stroke="#90A4AE" stroke-width="13" fill="none"/>
+    <path d="M16 12L-36 20" stroke="#fff" stroke-width="8" fill="none"/>
     <rect x="-28" y="-27" width="46" height="20" rx="7" fill="#ECEFF1" stroke="#90A4AE" stroke-width="2.5"/>
     <path d="M-18 -17H8" stroke="#B0BEC5" stroke-width="3"/>
     <circle cx="42" cy="4" r="14" fill="#fff"/>
