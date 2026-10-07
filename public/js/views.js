@@ -269,7 +269,16 @@ window.addEventListener('online', () => checkUpdate());
   try { await DB.open(); } catch { DB.useMemory(); }
   try { await loadAll(); } catch (err) { console.error(err); DB.useMemory(); await loadAll(); }
   applyTheme(); render(); loadSavedTopos();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+    // Nouvelle version installée : on recharge tout de suite pour l'afficher, sauf pendant une saisie
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (S.ui.swReloaded) return; S.ui.swReloaded = true;
+      if (document.activeElement?.matches('input, textarea')) toast('Nouvelle version prête : rouvre l\'app pour l\'afficher'); else location.reload();
+    });
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
   navigator.storage?.persist?.().catch(() => {});
   setTimeout(() => checkUpdate(), 1500);
 })();

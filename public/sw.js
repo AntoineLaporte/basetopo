@@ -1,7 +1,7 @@
 // Service worker BASE Topo : l'app et la base d'exits fonctionnent hors ligne,
 // et les morceaux de carte déjà vus restent disponibles sans réseau.
 // Changer VERSION à chaque mise en ligne.
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const CACHE = 'bt-' + VERSION, TILES = 'bt-tiles', MAX_TILES = 6000;
 const SHELL = ['/', '/index.html', '/css/app.css', '/js/core.js', '/js/parts.js', '/js/map.js', '/js/weather.js', '/js/views.js', '/data/exits.json',
   '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/leaflet.markercluster.js', '/vendor/MarkerCluster.css',
@@ -10,7 +10,8 @@ const SHELL = ['/', '/index.html', '/css/app.css', '/js/core.js', '/js/parts.js'
   '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const TILE_HOSTS = /(^|\.)(opentopomap\.org|tile\.openstreetmap\.org|arcgisonline\.com)$/;
 
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+// cache: 'reload' : on prend les fichiers sur le serveur, jamais dans le cache HTTP du navigateur
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(keys => Promise.all(keys.filter(k => k.startsWith('bt-') && k !== CACHE && k !== TILES).map(k => caches.delete(k))))
   .then(() => self.clients.claim())));

@@ -10,7 +10,7 @@ const M = { map: null, tiles: null, cluster: null, markers: new Map(), me: null,
 function markerStyle(e) {
   const m = S.mine.get(e.id), sel = M.selected === e.id;
   return {
-    radius: sel ? 11 : m?.fav ? 9 : 7, weight: sel ? 4 : m?.fav || m?.done ? 3 : 1.5,
+    radius: sel ? 13 : m?.fav ? 11 : 9, weight: sel ? 4 : m?.fav || m?.done ? 3 : 2,
     color: sel ? '#ffffff' : m?.fav ? '#FFD600' : m?.done ? '#69F0AE' : 'rgba(0,0,0,.55)',
     fillColor: e.user ? '#FF4081' : e.k || '#4FC3F7', fillOpacity: .95,
   };
@@ -18,7 +18,8 @@ function markerStyle(e) {
 function initMap() {
   if (M.map) return;
   const v = S.settings.view || { lat: 46.2, lon: 6.5, z: 6 };
-  M.map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true }).setView([v.lat, v.lon], v.z);
+  // rendu canvas avec une tolérance de clic : un point se touche à 14 px autour de lui
+  M.map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, renderer: L.canvas({ tolerance: 14 }) }).setView([v.lat, v.lon], v.z);
   M.map.attributionControl.setPrefix(false);
   setLayer(S.settings.layer);
   M.cluster = L.markerClusterGroup({
