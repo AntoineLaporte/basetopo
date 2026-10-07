@@ -29,7 +29,8 @@ Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle res
 2. Cloudflare : Workers & Pages, Create, Import a repository, choisis `basetopo`.
 3. Build command : laisser vide. Deploy command : `npx wrangler deploy`.
 4. L'app est en ligne sur `https://basetopo.<ton-compte>.workers.dev`. Chaque envoi sur `main` redéploie.
-5. Plus tard : onglet Domains du Worker, Add Custom Domain, `basetopo.app`.
+5. Domaine : `https://basetopo.app` (déclaré dans `wrangler.jsonc`). L'adresse `workers.dev` reste active.
+   Les données perso (favoris, notes, photos) sont liées à l'adresse : pour changer d'adresse, exporter une sauvegarde puis la restaurer.
 
 ## Publier une nouvelle version
 
