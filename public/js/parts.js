@@ -90,9 +90,28 @@ async function mountWikiPage() {
       .thumbinner{width:auto!important;max-width:100%} .gallery{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none} .gallerybox{width:auto!important}`;
     const frame = document.createElement('iframe');
     frame.title = 'Page du wiki'; frame.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
-    frame.srcdoc = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><base href="${esc(url)}" target="_blank"><meta name="referrer" content="no-referrer"><style>${css}</style></head><body>${wikiPages.get(url)}</body></html>`;
-    const fit = () => { try { frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px'; } catch { } };
-    frame.onload = () => { fit(); for (const img of frame.contentDocument?.images || []) img.addEventListener('load', fit); };
+    // On ne garde que le contenu : ni scripts, ni balises meta (rechargement), ni feuilles de style du wiki, ni formulaires
+    const body = wikiPages.get(url)
+      .replace(/<(script|style|noscript|iframe|object|form)\b[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/<(meta|link|base|embed|input)\b[^>]*>/gi, '');
+    const csp = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; media-src https:";
+    frame.srcdoc = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base href="${esc(url)}" target="_blank"><meta name="referrer" content="no-referrer"><style>${css}</style></head><body data-bt="1">${body}</body></html>`;
+    // Hauteur du cadre = hauteur du contenu, recalculée quand il change (images, polices) ; jamais écrasée à zéro
+    const fit = () => {
+      try {
+        const d = frame.contentDocument, b = d?.body; if (!b) return;
+        const h = Math.max(d.documentElement.scrollHeight, b.scrollHeight, b.offsetHeight + 28);
+        if (h > 60) frame.style.height = h + 'px';
+      } catch { }
+    };
+    frame.onload = () => {
+      const d = frame.contentDocument;
+      // le cadre a quitté notre page (lien ou redirection) : on propose le lien plutôt qu'un cadre vide
+      if (!d?.body?.hasAttribute('data-bt')) { if ($('#wikiPage')?.dataset.url === url) $('#wikiPage').innerHTML = `<p class="muted">La page du wiki ne peut pas s'afficher ici. <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir sur ${src}</a></p>`; return; }
+      fit(); setTimeout(fit, 400); setTimeout(fit, 1500);
+      for (const img of d.images) img.addEventListener('load', fit);
+      try { new ResizeObserver(fit).observe(d.body); } catch { }
+    };
     box.innerHTML = `<div class="wikiframe collapsed"></div><p class="small muted">Page affichée depuis <a href="${esc(url)}" target="_blank" rel="noopener">${src}</a>, nécessite le réseau.</p>`;
     box.firstChild.append(frame);
     box.firstChild.insertAdjacentHTML('beforeend', '<button class="btn wikimore" data-act="wikiExpand">Afficher toute la page</button>');
