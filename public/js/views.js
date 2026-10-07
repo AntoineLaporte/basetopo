@@ -95,8 +95,7 @@ function viewExit(id) {
     <div class="row wrap"><button class="btn" data-act="weather" data-id="${id}">${t('Météo')}</button><button class="btn" data-act="focus" data-id="${id}">${t('Voir sur la carte')}</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">${t('Itinéraire')}</a>
       <button class="btn" data-act="copyGps" data-id="${id}">${t('Copier le GPS')}</button>${navigator.share ? `<button class="btn" data-act="share" data-id="${id}">${t('Partager')}</button>` : ''}</div>
     ${e.d ? `<h2>${t("Sur la carte d'origine")}</h2><div class="panel"><p style="margin:0;white-space:pre-wrap">${linkify(e.d)}</p></div>` : ''}
-    ${e.u && topoSource(e.u) ? `<h2>${t('Topo')}</h2><div id="topo" data-url="${esc(e.u)}"><p class="muted">${t('Chargement du topo…')}</p></div>
-      <h2>${t('Page du wiki')}</h2><div id="wikiPage" data-url="${esc(e.u)}"><p class="muted">${t('Chargement de la page…')}</p></div>` : e.u ? `<p><a class="btn" href="${esc(e.u)}" target="_blank" rel="noopener">${t('Ouvrir le topo')}</a></p>` : ''}
+    ${e.u && topoSource(e.u) ? `<h2>${t('Topo')}</h2><div id="topo" data-url="${esc(e.u)}"><p class="muted">${t('Chargement du topo…')}</p></div>` : e.u ? `<p><a class="btn" href="${esc(e.u)}" target="_blank" rel="noopener">${t('Ouvrir le topo')}</a></p>` : ''}
     <h2>${t('Ma note')}</h2><textarea id="note" data-id="${id}" placeholder="${t('Accès, conditions, avec qui, à revoir…')}">${esc(m.note || '')}</textarea>
     <p class="small muted" style="margin-top:4px">${t('Enregistrée automatiquement, uniquement sur ton appareil.')}</p>
     <h2>${t('Profil laser')}</h2>${laserSection({ ...e, laser: m.laser, laserDate: m.laserDate })}${m.laser?.length ? '<div class="chart"><canvas id="cLaser"></canvas></div>' : ''}
@@ -107,7 +106,7 @@ function viewExit(id) {
 const sameGps = e => { const n = (e.ge || '').match(/-?\d+(?:\.\d+)?/g); return n?.length === 2 && Math.abs(n[0] - e.a) < 1e-4 && Math.abs(n[1] - e.o) < 1e-4; };
 const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
 function mountExit(id) {
-  mountTopo(); mountWikiPage(); mountPhotos('x:' + id);
+  mountTopo(); mountPhotos('x:' + id);
   const m = S.mine.get(id), cv = $('#cLaser');
   if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }], noCursor: true, xMin: 0, yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
 }
@@ -126,7 +125,7 @@ function viewSettings() {
       <ol class="small" style="margin:0;padding-left:20px"><li>${t("touche le bouton <b>Partager</b> {icon} (selon la version d'iOS, il est dans le menu <b>⋯</b>) ;", { icon: share })}</li><li>${t("choisis <b>Sur l'écran d'accueil</b> (fais défiler la liste si besoin) ;")}</li><li>${t('touche <b>Ajouter</b>.')}</li></ol>
       <p class="small muted" style="margin-bottom:0">${t("Dans Chrome ou une autre app sur iPhone, ouvre d'abord cette page dans Safari.")}</p></div>` : ''}
     <h2>${t('Langue')}</h2><div class="chips">${Object.entries(LANGS).map(([k, l]) => `<button class="chip" data-act="lang" data-v="${k}" aria-pressed="${lang() === k}" lang="${k}">${l}</button>`).join('')}</div>
-    <p class="small muted" style="margin-top:2px">${t('Les pages des wikis sont traduites automatiquement dans cette langue.')}</p>
+    <p class="small muted" style="margin-top:2px">${t('Les topos des wikis sont traduits automatiquement dans cette langue.')}</p>
     <h2>${t('Fond de carte')}</h2><div class="chips">${Object.entries(LAYERS).map(([k, l]) => `<button class="chip" data-act="layer" data-v="${k}" aria-pressed="${S.settings.layer === k}">${t(l.label)}</button>`).join('')}</div>
     <h2>${t('Thème')}</h2><div class="chips">${[['dark', 'Sombre'], ['light', 'Clair'], ['system', 'Système']].map(([k, l]) => `<button class="chip" data-act="theme" data-v="${k}" aria-pressed="${S.settings.theme === k}">${t(l)}</button>`).join('')}</div>
     <h2>${t('Topos hors ligne')}</h2><p class="small muted" style="margin-top:-4px">${t("Télécharge les topos d'un pays avant de partir : ils seront lisibles sans réseau.")} ${tn(saved.size, '{n} topo enregistré sur ton appareil.', '{n} topos enregistrés sur ton appareil.')}</p>
@@ -204,9 +203,8 @@ const ACT = {
   laserEdit: el => { S.ui.laserEdit = el.dataset.id; render(); },
   laserCancel: () => { S.ui.laserEdit = null; render(); },
   topoRefresh: () => mountTopo(true),
-  wikiOriginal: () => { const u = $('#wikiPage')?.dataset.url; if (u) { (S.ui.wikiOriginal ??= new Set()).add(u); mountWikiPage(); } },
-  wikiTranslate: () => { const u = $('#wikiPage')?.dataset.url; if (u) { S.ui.wikiOriginal?.delete(u); mountWikiPage(); } },
-  wikiExpand: el => { el.closest('.wikiframe')?.classList.remove('collapsed'); el.remove(); },
+  topoOriginal: () => { const u = $('#topo')?.dataset.url; if (u) { (S.ui.topoOriginal ??= new Set()).add(u); mountTopo(); } },
+  topoTranslate: () => { const u = $('#topo')?.dataset.url; if (u) { S.ui.topoOriginal?.delete(u); mountTopo(); } },
   photoOpen: el => openPhoto(el.dataset.id),
   async editUser(el) {
     const e = exitById(el.dataset.id);

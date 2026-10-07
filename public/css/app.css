@@ -202,10 +202,3 @@ table.wx th:nth-child(2), table.wx td:nth-child(2) { white-space:normal; text-al
 table.wx tr.now td { background:var(--surface2); }
 .wx-ok { color:var(--green); } .wx-warn { color:var(--orange); } .wx-err { color:var(--red); }
 
-/* Page du wiki intégrée */
-.wikiframe { position:relative; border:1px solid var(--line); border-radius:var(--radius-l); overflow:hidden; background:var(--surface); }
-.wikiframe iframe { display:block; width:100%; height:300px; border:0; }
-.wikiframe.collapsed { max-height:480px; }
-.wikiframe .wikimore { display:none; }
-.wikiframe.collapsed .wikimore { display:block; position:absolute; left:50%; bottom:12px; transform:translateX(-50%); box-shadow:0 2px 10px rgba(0,0,0,.35); z-index:1; white-space:nowrap; }
-.wikiframe.collapsed::after { content:''; position:absolute; left:0; right:0; bottom:0; height:90px; background:linear-gradient(transparent, var(--surface)); pointer-events:none; }
