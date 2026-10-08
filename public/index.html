@@ -32,6 +32,24 @@
 </div>
 <main id="app" aria-live="polite"></main>
 <nav class="tabs" aria-label="Navigation"><div class="in" id="tabs"></div></nav>
+<script>
+// Écrit en ES5 exprès : si le navigateur est trop ancien ou qu'une erreur bloque le démarrage,
+// on l'affiche au lieu d'une page vide (avec la version du navigateur pour le diagnostic).
+(function () {
+  var errs = [];
+  function show(title) {
+    if (document.getElementById('bootErr')) return;
+    var d = document.createElement('div'); d.id = 'bootErr';
+    d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#B71C1C;color:#fff;padding:16px;font:14px/1.4 system-ui,sans-serif';
+    d.innerHTML = '<b>' + title + '</b><br>' + errs.slice(0, 3).join('<br>').replace(/</g, '&lt;') + '<br><small>' + navigator.userAgent.replace(/</g, '&lt;') + '</small>';
+    document.body.appendChild(d);
+  }
+  window.addEventListener('error', function (e) { errs.push((e.message || 'Erreur') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+  window.addEventListener('load', function () {
+    setTimeout(function () { var tabs = document.getElementById('tabs'); if (!tabs || !tabs.children.length) show("BASE Topo n'a pas pu démarrer sur ce navigateur. Mets à jour iOS / le navigateur, ou envoie cette capture."); }, 4000);
+  });
+})();
+</script>
 <script src="/vendor/leaflet.js"></script>
 <script src="/vendor/leaflet.markercluster.js"></script>
 <script src="/js/core.js"></script>

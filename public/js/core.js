@@ -88,7 +88,7 @@ function makeChart(canvas, cfg) {
       const col = cssVar(s.color);
       const sx = s.x || xs, sn = sx.length, sstep = s.x ? 1 : step;
       c.beginPath(); let started = false, first = null, last = null, fy = null, ly = null;
-      for (let i = 0; i < sn; i += sstep) { const v = s.y[i]; if (v == null || !Number.isFinite(v)) { started = false; continue; } const px = X(sx[i]), py = Y(Math.max(yMin, Math.min(yMax, v))); if (!started) { c.moveTo(px, py); started = true; first ??= px; fy ??= py; } else c.lineTo(px, py); last = px; ly = py; }
+      for (let i = 0; i < sn; i += sstep) { const v = s.y[i]; if (v == null || !Number.isFinite(v)) { started = false; continue; } const px = X(sx[i]), py = Y(Math.max(yMin, Math.min(yMax, v))); if (!started) { c.moveTo(px, py); started = true; if (first == null) { first = px; fy = py; } } else c.lineTo(px, py); last = px; ly = py; }
       c.strokeStyle = col; c.lineWidth = s.width || 1.6; c.lineJoin = 'round'; c.setLineDash(s.dash || []); c.stroke(); c.setLineDash([]);
       if (s.fill === 'left' && first != null) { c.lineTo(X(xMin), ly); c.lineTo(X(xMin), fy); c.closePath(); c.globalAlpha = .22; c.fillStyle = col; c.fill(); c.globalAlpha = 1; }
       else if (s.fill && first != null) { c.lineTo(last, Y(yMin)); c.lineTo(first, Y(yMin)); c.closePath(); c.globalAlpha = .13; c.fillStyle = col; c.fill(); c.globalAlpha = 1; }
@@ -162,7 +162,7 @@ async function saveFile(name, text) {
 function ask({ title, text = '', fields = [], ok = t('Valider'), danger = false }) {
   return new Promise(res => {
     const w = document.createElement('div');
-    w.style.cssText = 'position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px';
+    w.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px';
     w.innerHTML = `<form class="panel" style="width:100%;max-width:420px;margin:0" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <h3>${esc(title)}</h3>${text ? `<p class="muted" style="margin-top:0">${esc(text)}</p>` : ''}
       ${fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input type="${f.type || 'text'}" name="${f.name}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''}></label>`).join('')}
@@ -217,7 +217,7 @@ function wikiToHtml(src) {
     if (/^\{\||^\|\}|^\|-|^\|\+/.test(line)) { flushP(); flushL(); continue; }
     const h = line.match(/^(={2,6})\s*(.*?)\s*\1$/);
     if (h) { flushP(); flushL(); out.push(`<h4>${inline(h[2])}</h4>`); continue; }
-    if (/^[*#]/.test(line)) { flushP(); (list ??= []).push(line.replace(/^[*#:]+\s*/, '')); continue; }
+    if (/^[*#]/.test(line)) { flushP(); (list = list || []).push(line.replace(/^[*#:]+\s*/, '')); continue; }
     if (/^[|!]/.test(line)) {
       const cells = line.replace(/^[|!]\s*/, '').split(/\s*(?:\|\||!!)\s*/).map(x => x.replace(/^[^|]*\|(?!\|)/, '').trim()).filter(Boolean);
       if (cells.length) { flushP(); flushL(); out.push(`<p>${inline(cells.join(' · '))}</p>`); }
@@ -340,7 +340,7 @@ function laserTablesFromWiki(src) {
     if (/^[|!]/.test(line)) {
       // cellules sur une ligne (|| ou !!) ou une par ligne ; « attributs | contenu » -> contenu
       const cells = line.slice(1).split(/\|\||!!/).map(c => c.replace(/^[^|[\]]*\|(?!\|)/, '').trim());
-      (row ??= []).push(...cells);
+      (row = row || []).push(...cells);
     }
   }
   return out;

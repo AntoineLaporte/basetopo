@@ -28,7 +28,7 @@ async function addPhotos(owner, files) {
 async function openPhoto(id) {
   const p = await DB.get('photos', id); if (!p) return;
   const w = document.createElement('div');
-  w.style.cssText = 'position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.92);display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px))';
+  w.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;background:rgba(0,0,0,.92);display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px))';
   w.innerHTML = `<div class="row"><button class="btn" data-x style="background:#222;color:#fff;border-color:#444">${t('Fermer')}</button><span class="spacer"></span><button class="btn danger" data-del style="background:#222;border-color:#444">${t('Supprimer')}</button></div>
     <div style="flex:1;display:grid;place-items:center;min-height:0;padding-top:12px"><img src="${await photoUrl(p)}" alt="${t('Photo')}" style="max-width:100%;max-height:100%;object-fit:contain"></div>`;
   w.querySelector('[data-x]').onclick = () => w.remove();
@@ -39,7 +39,7 @@ async function openPhoto(id) {
 
 function showTerrain(lz) {
   const box = $('#topoLaser'); if (!box || !lz.length) return;
-  box.innerHTML = lz.map((p, i) => `<div class="chart"><div class="title"><b>${t('Profil du terrain')}</b><span>${esc(p.title)} · ${tn(p.pts.length, "{n} mesure, jusqu'à {h} m sous l'exit", "{n} mesures, jusqu'à {h} m sous l'exit", { h: fr(p.pts.at(-1).h) })}</span></div><canvas data-topo-laser="${i}"></canvas></div>`).join('')
+  box.innerHTML = lz.map((p, i) => `<div class="chart"><div class="title"><b>${t('Profil du terrain')}</b><span>${esc(p.title)} · ${tn(p.pts.length, "{n} mesure, jusqu'à {h} m sous l'exit", "{n} mesures, jusqu'à {h} m sous l'exit", { h: fr(p.pts[p.pts.length - 1].h) })}</span></div><canvas data-topo-laser="${i}"></canvas></div>`).join('')
     + `<p class="small muted" style="margin:-4px 0 10px">${t("Courbe tirée du tableau laser du topo : hauteur sous l'exit et avancée du terrain. La ligne pointillée est la verticale de l'exit.")}</p>`;
   lz.forEach((p, i) => drawTerrain(box.querySelector(`[data-topo-laser="${i}"]`), p.pts));
 }

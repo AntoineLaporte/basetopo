@@ -204,7 +204,7 @@ const ACT = {
   laserEdit: el => { S.ui.laserEdit = el.dataset.id; render(); },
   laserCancel: () => { S.ui.laserEdit = null; render(); },
   topoRefresh: () => mountTopo(true),
-  topoOriginal: () => { const u = $('#topo')?.dataset.url; if (u) { (S.ui.topoOriginal ??= new Set()).add(u); mountTopo(); } },
+  topoOriginal: () => { const u = $('#topo')?.dataset.url; if (u) { (S.ui.topoOriginal = S.ui.topoOriginal || new Set()).add(u); mountTopo(); } },
   topoTranslate: () => { const u = $('#topo')?.dataset.url; if (u) { S.ui.topoOriginal?.delete(u); mountTopo(); } },
   photoOpen: el => openPhoto(el.dataset.id),
   async editUser(el) {
