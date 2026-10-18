@@ -65,8 +65,10 @@ function viewNear() {
 // ===== Mes exits =====
 function viewMine() {
   const tab = S.ui.mineTab || 'fav';
-  const tabs = [['fav', 'Favoris'], ['todo', 'À faire'], ['done', 'Faits'], ['note', 'Notes'], ['user', 'Ajoutés']];
-  const count = k => k === 'user' ? S.user.length : [...S.mine.values()].filter(m => k === 'note' ? m.note : m[k]).length;
+  const tabs = [['fav', 'Favoris'], ['todo', 'À faire'], ['done', 'Faits'], ['note', 'Notes'], ['user', 'Ajoutés'], ['jumps', 'Carnet']];
+  const count = k => k === 'jumps' ? S.jumps.length : k === 'user' ? S.user.length : [...S.mine.values()].filter(m => k === 'note' ? m.note : m[k]).length;
+  const chips = `<h1>${t('Mes exits')}</h1><div class="chips">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>`;
+  if (tab === 'jumps') return chips + viewLog() + `<p class="small muted" style="margin-top:24px">${t('Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.')}</p>`;
   const list = tab === 'user' ? S.user : [...S.mine.values()].filter(m => tab === 'note' ? m.note : m[tab]).map(m => exitById(m.id)).filter(Boolean);
   const empty = { fav: 'Touche ★ sur un exit pour le retrouver ici.', todo: 'Marque les exits que tu veux sauter : ta liste de trip.', done: 'Les exits que tu as déjà sautés.', note: 'Les exits sur lesquels tu as écrit une note.', user: 'Appui long sur la carte pour ajouter un exit absent de la base.' };
   return `<h1>${t('Mes exits')}</h1><div class="chips">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>
@@ -96,6 +98,8 @@ function viewExit(id) {
       <button class="btn" data-act="copyGps" data-id="${id}">${t('Copier le GPS')}</button>${navigator.share ? `<button class="btn" data-act="share" data-id="${id}">${t('Partager')}</button>` : ''}</div>
     ${e.d ? `<h2>${t("Sur la carte d'origine")}</h2><div class="panel"><p style="margin:0;white-space:pre-wrap">${linkify(e.d)}</p></div>` : ''}
     ${e.u && topoSource(e.u) ? `<h2>${t('Topo')}</h2><div id="topo" data-url="${esc(e.u)}"><p class="muted">${t('Chargement du topo…')}</p></div>` : e.u ? `<p><a class="btn" href="${esc(e.u)}" target="_blank" rel="noopener">${t('Ouvrir le topo')}</a></p>` : ''}
+    ${glideSection(e)}
+    ${jumpsSection(id)}
     <h2>${t('Ma note')}</h2><textarea id="note" data-id="${id}" placeholder="${t('Accès, conditions, avec qui, à revoir…')}">${esc(m.note || '')}</textarea>
     <p class="small muted" style="margin-top:4px">${t('Enregistrée automatiquement, uniquement sur ton appareil.')}</p>
     <h2>${t('Profil laser')}</h2>${laserSection({ ...e, laser: m.laser, laserDate: m.laserDate })}${m.laser?.length ? '<div class="chart"><canvas id="cLaser"></canvas></div>' : ''}
@@ -108,7 +112,7 @@ const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" targe
 function mountExit(id) {
   mountTopo(); mountPhotos('x:' + id);
   const m = S.mine.get(id), cv = $('#cLaser');
-  if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }], noCursor: true, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
+  if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }, glideSeries(Math.max(...m.laser.map(l => l.h)))], noCursor: true, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
 }
 
 // ===== Réglages =====
@@ -167,14 +171,14 @@ async function downloadTopos(country) {
 // ===== Sauvegarde =====
 async function exportBackup() {
   const photos = await Promise.all((await DB.all('photos')).map(async p => ({ ...p, blob: undefined, data: await blobToDataUrl(p.blob) })));
-  const data = { app: 'basetopo', v: 1, at: new Date().toISOString(), mine: [...S.mine.values()], user: S.user, photos };
+  const data = { app: 'basetopo', v: 1, at: new Date().toISOString(), mine: [...S.mine.values()], user: S.user, jumps: S.jumps, photos };
   await saveFile(`basetopo-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data));
 }
 async function restoreBackup(file) {
   try {
     const d = JSON.parse(await file.text());
     if (d.app !== 'basetopo') throw new Error(t("ce fichier n'est pas une sauvegarde BASE Topo"));
-    await DB.putMany('mine', d.mine || []); await DB.putMany('userExits', d.user || []);
+    await DB.putMany('mine', d.mine || []); await DB.putMany('userExits', d.user || []); await DB.putMany('jumps', d.jumps || []); S.jumps = await DB.all('jumps');
     await DB.putMany('photos', (d.photos || []).map(p => { const { data, ...rest } = p; return { ...rest, blob: dataUrlToBlob(data) }; }));
     S.user = await DB.all('userExits'); S.mine = new Map((await DB.all('mine')).map(m => [m.id, m])); rebuildIndex(); relinkMine(); refreshMarkers();
     toast(t('Sauvegarde restaurée : {m} exits personnels, {u} ajoutés', { m: (d.mine || []).length, u: (d.user || []).length })); render();
@@ -207,6 +211,22 @@ const ACT = {
   topoOriginal: () => { const u = $('#topo')?.dataset.url; if (u) { (S.ui.topoOriginal = S.ui.topoOriginal || new Set()).add(u); mountTopo(); } },
   topoTranslate: () => { const u = $('#topo')?.dataset.url; if (u) { S.ui.topoOriginal?.delete(u); mountTopo(); } },
   photoOpen: el => openPhoto(el.dataset.id),
+  async jumpAdd(el) {
+    const e = exitById(el.dataset.id), r = await ask({ title: t('Noter un saut'), text: e.n, ok: t('Enregistrer'), fields: jumpForm() });
+    if (!r) return;
+    await saveJump(await fillJump({ id: uid('j'), exitId: e.id, exitName: e.n, a: e.a, o: e.o }, r)); toast(t('Saut enregistré')); render();
+  },
+  async jumpEdit(el) {
+    const j = S.jumps.find(x => x.id === el.dataset.id), r = await ask({ title: t('Modifier le saut'), ok: t('Enregistrer'), fields: jumpForm(j) });
+    if (!r) return; await saveJump(await fillJump(j, r)); render();
+  },
+  async jumpDropTrack(el) { const j = S.jumps.find(x => x.id === el.dataset.id); delete j.track; await saveJump(j); render(); },
+  async jumpDel(el) {
+    if (!await ask({ title: t('Supprimer ce saut ?'), ok: t('Supprimer'), danger: true })) return;
+    const id = el.dataset.id; await DB.del('jumps', id); S.jumps = S.jumps.filter(j => j.id !== id); toast(t('Saut supprimé')); ACT.back();
+  },
+  reach: el => showReach(el.dataset.id),
+  reachClear: () => clearReach(),
   async editUser(el) {
     const e = exitById(el.dataset.id);
     const r = await ask({ title: t("Modifier l'exit"), ok: t('Enregistrer'), fields: [{ name: 'n', label: t('Nom'), value: e.n, required: true }, { name: 'h', label: t('Hauteur en mètres'), type: 'number', value: e.h || '' }, { name: 't', label: t('Type'), value: e.t || '' }] });
@@ -241,18 +261,19 @@ const ACT = {
 // ===== Routeur =====
 function render() {
   const [, name = 'map', arg] = (location.hash || '#/map').split('/');
-  const views = { list: viewList, near: viewNear, mine: viewMine, exit: viewExit, settings: viewSettings };
+  const views = { list: viewList, near: viewNear, mine: viewMine, exit: viewExit, jump: viewJump, settings: viewSettings };
   const isMap = !views[name];
   document.body.classList.toggle('on-map', isMap);
-  renderTabs(isMap ? 'map' : name === 'exit' ? (S.ui.lastTab || 'map') : name);
+  renderTabs(isMap ? 'map' : name === 'exit' || name === 'jump' ? (S.ui.lastTab || 'map') : name);
   if (isMap) {
     $('#app').innerHTML = '';
     initMap(); setTimeout(() => M.map.invalidateSize(), 30);
     return;
   }
-  if (name !== 'exit') S.ui.lastTab = name;
+  if (name !== 'exit' && name !== 'jump') S.ui.lastTab = name;
   $('#app').innerHTML = views[name](arg && decodeURIComponent(arg));
   if (name === 'exit') mountExit(decodeURIComponent(arg));
+  if (name === 'jump') mountJump(decodeURIComponent(arg));
   if (name === 'near' && !S.pos && !S.ui.nearErr && !S.ui.locating) { S.ui.locating = true; locate().catch(e => { S.ui.nearErr = e.message; }).finally(() => { S.ui.locating = false; if (location.hash.startsWith('#/near')) render(); }); }
   if (S.ui.lastRoute !== location.hash) { window.scrollTo(0, 0); S.ui.lastRoute = location.hash; }
 }
@@ -272,6 +293,9 @@ document.addEventListener('change', async e => {
     S.ui.listMax = 150; refreshMarkers(); render(); return;
   }
   if (t.dataset.file === 'backup') { const f = t.files[0]; t.value = ''; if (f) restoreBackup(f); return; }
+  if (t.dataset.file === 'flysight') { const f = t.files[0]; t.value = ''; if (f) importTrackToLog(f); return; }
+  if (t.dataset.file === 'jumpTrack') { const f = t.files[0], j = S.jumps.find(x => x.id === t.dataset.id); t.value = ''; if (f && j) { try { j.track = await readTrack(f); await saveJump(j); render(); } catch (err) { toast(err.message); } } return; }
+  if (t.dataset.glide) { const g = glide(), k = t.dataset.glide; g[k] = k === 'wind' ? t.checked : (+t.value > 0 ? +t.value : g[k]); S.settings.glide = g; saveSettings(); render(); return; }
   if (t.dataset.change === 'photo') { const files = [...t.files]; t.value = ''; addPhotos(t.dataset.owner, files); }
 });
 document.addEventListener('submit', async e => {

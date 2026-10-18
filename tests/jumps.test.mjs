@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const src = f => fs.readFileSync(new URL(`../public/js/${f}`, import.meta.url), 'utf8');
+const ctx = { console, navigator: {}, document: {} };
+vm.runInNewContext(src('core.js') + src('i18n.js') + src('jumps.js') + ';this.parse = parseFlySight; this.analyse = analyseTrack; this.S = S;', ctx);
+
+// Saut simulé à 5 Hz : 10 s au bord, chute libre 8 s, ouverture, voile à 5 m/s jusqu'à 600 m sous l'exit, posé
+function simulate() {
+  const out = []; let h = 1000, n = 0, t = Date.UTC(2026, 9, 18, 10, 0, 0), v = 0, vn = 0;
+  const push = () => { out.push({ t: new Date(t).toISOString(), lat: 46 + n / 111320, lon: 6.5, h, velN: vn, velD: v }); };
+  for (let i = 0; i < 50; i++) { push(); t += 200; }
+  for (let i = 0; i < 40; i++) { v = Math.min(50, v + 9.8 * 0.2); vn = 4; h -= v * 0.2; n += vn * 0.2; push(); t += 200; }
+  while (h > 400) { v = Math.max(5, v - 15 * 0.2); vn = 10; h -= v * 0.2; n += vn * 0.2; push(); t += 200; }
+  v = 0; vn = 0; for (let i = 0; i < 25; i++) { push(); t += 200; }
+  return out;
+}
+const fs1 = () => 'time,lat,lon,hMSL,velN,velE,velD,hAcc,vAcc,sAcc,heading,cAcc,gpsFix,numSV\n,(deg),(deg),(m),(m/s),(m/s),(m/s),(m),(m),(m/s),(deg),(deg),,\n'
+  + simulate().map(p => `${p.t},${p.lat.toFixed(7)},${p.lon},${p.h.toFixed(3)},${p.velN},0,${p.velD.toFixed(2)},1,1,0.3,0,1,3,12`).join('\n');
+const fs2 = () => '$FLYS,1\n$VAR,FIRMWARE_VER,v2\n$COL,GNSS,time,lat,lon,hMSL,velN,velE,velD,hAcc,vAcc,sAcc,numSV\n$UNIT,GNSS,,deg,deg,m,m/s,m/s,m/s,m,m,m/s,\n$DATA\n'
+  + simulate().map(p => `$GNSS,${p.t},${p.lat.toFixed(7)},${p.lon},${p.h.toFixed(3)},${p.velN},0,${p.velD.toFixed(2)},1,1,0.3,12`).join('\n');
+
+for (const [name, file] of [['FlySight 1', fs1], ['FlySight 2', fs2]]) {
+  test(`trace ${name} : exit, ouverture, posé et profil depuis l'exit`, () => {
+    const tr = ctx.analyse(ctx.parse(file()));
+    assert.equal(tr.t0.slice(0, 10), '2026-10-18');
+    assert.ok(Math.abs(tr.a - 46) < 0.0002, 'exit au bon endroit');
+    assert.ok(tr.stats.ff > 6 && tr.stats.ff < 9.5, `chute libre ${tr.stats.ff} s`);
+    assert.ok(tr.stats.vmax > 150, `vitesse max ${tr.stats.vmax} km/h`);
+    assert.ok(Math.abs(tr.stats.drop - 600) < 15, `dénivelé ${tr.stats.drop} m`);
+    assert.ok(tr.pts.length <= 401 && tr.pts[0][0] < 2 && Math.abs(tr.pts[0][1]) < 3, 'profil qui part de l\'exit');
+    assert.ok(tr.pts.every((p, i) => !i || p[1] <= tr.pts[i - 1][1] + 0.5), 'toujours en descente');
+  });
+}
+test('fichier qui n\'est pas une trace FlySight', () => {
+  assert.throws(() => ctx.parse('bonjour\n1,2,3'), /illisible/);
+});

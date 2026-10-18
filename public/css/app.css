@@ -208,3 +208,7 @@ table.wx tr.now td { background:var(--surface2); }
 
 /* Bouton langue de la carte : drapeau flottant de la langue */
 .fab-lang svg { width:30px; height:30px; }
+
+/* Zone de plané sur la carte */
+#mapReach { position:absolute; z-index:500; top:calc(100px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%); background:#1B5E20; color:#fff; border-radius:999px; padding:6px 14px; font-size:14px; font-weight:600; white-space:nowrap; max-width:94%; overflow:hidden; text-overflow:ellipsis; }
+#mapReach .link { color:inherit; text-decoration:underline; }

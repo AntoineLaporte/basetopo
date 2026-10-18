@@ -1,0 +1,199 @@
+// ===== Carnet de sauts, traces FlySight, plané =====
+// Tout reste sur l'appareil (IndexedDB) et part dans la sauvegarde exportée ; rien n'est envoyé au serveur.
+// Saut : { id, exitId, exitName, a, o, date, type, gear, wind, note, track?, at }
+// Trace : { t0, pts:[[distance horizontale depuis l'exit, hauteur par rapport à l'exit]], stats:{ ff, vmax, dist, drop, dur } }
+const JUMP_TYPES = ['Slider up', 'Slider down', 'Slider off', 'Static line / PCA', 'Wingsuit', 'Tracking'];
+
+// --- Lecture d'un fichier FlySight (TRACK.CSV de FlySight 1 ou 2) ---
+function parseFlySight(text) {
+  const lines = String(text || '').split(/\r?\n/), rows = [];
+  let cols = null, fs2 = false;
+  for (const line of lines) {
+    if (!line) continue;
+    if (line.startsWith('$COL,GNSS,')) { cols = line.split(',').slice(2); fs2 = true; continue; }
+    if (fs2) { if (line.startsWith('$GNSS,')) rows.push(line.split(',').slice(1)); continue; }
+    if (!cols && /\blat\b/.test(line) && /hMSL/.test(line)) { cols = line.split(',').map(s => s.trim()); continue; }
+    if (cols && /^\d{4}-\d\d-\d\d/.test(line)) rows.push(line.split(','));
+  }
+  if (!cols || rows.length < 10) throw new Error(t('Fichier FlySight illisible'));
+  const k = n => cols.indexOf(n), it = k('time'), ia = k('lat'), io = k('lon'), ih = k('hMSL'), iv = k('velD');
+  if ([it, ia, io, ih].some(i => i < 0)) throw new Error(t('Fichier FlySight illisible'));
+  const p = rows.map(r => ({ t: Date.parse(r[it]), a: +r[ia], o: +r[io], h: +r[ih], v: iv >= 0 ? +r[iv] : NaN }))
+    .filter(x => Number.isFinite(x.t) && Number.isFinite(x.a) && Number.isFinite(x.h) && Math.abs(x.a) <= 90);
+  // vitesse verticale (vers le bas, m/s) : celle du GPS, sinon dérivée de l'altitude
+  for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i].v)) { const q = p[Math.max(0, i - 1)], r = p[Math.min(p.length - 1, i + 1)]; p[i].v = r.t > q.t ? (q.h - r.h) / ((r.t - q.t) / 1000) : 0; }
+  return p;
+}
+// Exit = début de la descente rapide ; ouverture = forte baisse de la vitesse verticale ; posé = vitesse quasi nulle
+function analyseTrack(p) {
+  let ex = p.findIndex((x, i) => x.v > 4 && p.slice(i, i + 15).some(y => y.v > 8 && y.t - x.t < 3000));
+  if (ex < 0) { let hi = 0; for (let i = 1; i < p.length; i++) if (p[i].h > p[hi].h) hi = i; ex = hi; }
+  ex = Math.max(0, ex - 2);
+  const e = p[ex];
+  let land = p.length - 1;
+  for (let i = ex + 10; i < p.length; i++) { const w = p.slice(i, i + 15); if (w.length >= 10 && w.every(x => Math.abs(x.v) < 1)) { land = i; break; } }
+  let vmax = 0, open = null;
+  for (let i = ex; i <= land; i++) {
+    if (p[i].v > vmax) vmax = p[i].v;
+    if (open == null && vmax > 15 && p[i].v < vmax * 0.6) open = i;
+  }
+  const pts = [];
+  const step = Math.max(1, Math.ceil((land - ex + 1) / 400));
+  for (let i = ex; i <= land; i += step) pts.push([Math.round(dist({ lat: e.a, lon: e.o }, p[i]) * 10) / 10, Math.round((p[i].h - e.h) * 10) / 10]);
+  const last = pts[pts.length - 1];
+  return {
+    t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts,
+    stats: { ff: open != null ? Math.round((p[open].t - e.t) / 100) / 10 : null, vmax: Math.round(vmax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000) },
+  };
+}
+async function readTrack(file) { return analyseTrack(parseFlySight(await file.text())); }
+
+// --- Données ---
+const jumpsOf = exitId => S.jumps.filter(j => j.exitId === exitId).sort((a, b) => b.date.localeCompare(a.date));
+async function saveJump(j) {
+  j.at = Date.now(); await DB.put('jumps', j);
+  const i = S.jumps.findIndex(x => x.id === j.id); if (i >= 0) S.jumps[i] = j; else S.jumps.push(j);
+  if (j.exitId && exitById(j.exitId) && !mineOf(j.exitId).done) { await saveMine(j.exitId, { done: true }); restyle(j.exitId); }
+  return j;
+}
+const lastGear = () => [...S.jumps].sort((a, b) => b.at - a.at).find(j => j.gear)?.gear || '';
+const today = () => new Date().toISOString().slice(0, 10);
+const jumpForm = (j = {}) => [
+  { name: 'date', label: t('Date'), type: 'date', value: j.date || today(), required: true },
+  { name: 'type', label: t('Type de saut'), type: 'select', value: j.type || '', options: [['', '–'], ...JUMP_TYPES.map(x => [x, t(x)])] },
+  { name: 'gear', label: t('Matériel (voile, wingsuit…)'), value: j.gear ?? lastGear() },
+  { name: 'wind', label: t('Vent et conditions'), value: j.wind || '' },
+  { name: 'note', label: t('Note'), type: 'textarea', value: j.note || '' },
+  ...(j.track ? [] : [{ name: 'track', label: t('Trace FlySight (TRACK.CSV, facultatif)'), type: 'file', accept: '.csv,text/csv' }]),
+];
+async function fillJump(j, r) {
+  Object.assign(j, { date: r.date || today(), type: r.type || '', gear: (r.gear || '').trim(), wind: (r.wind || '').trim(), note: (r.note || '').trim() });
+  if (r.track instanceof File && r.track.size) {
+    try { j.track = await readTrack(r.track); } catch (e) { toast(e.message); }
+  }
+  return j;
+}
+const jumpRow = j => {
+  const e = exitById(j.exitId);
+  const info = [j.type && t(j.type), j.gear].filter(Boolean).join(' · ');
+  return `<button class="jump" data-act="nav" data-to="#/jump/${j.id}"><span class="n num">${new Date(j.date).getDate()}</span>
+    <span><span class="loc">${esc(e?.n || j.exitName || t('Sans exit'))}</span><br><span class="meta">${esc(info)}</span></span>
+    <span class="fig">${j.track ? `${fr(j.track.stats.drop)} m<small>${t('trace')}</small>` : ''}</span></button>`;
+};
+
+// --- Fiche d'un exit : mes sauts ici ---
+function jumpsSection(id) {
+  const js = jumpsOf(id);
+  return `<h2>${t('Mes sauts ici')}</h2>
+    ${js.length ? `<div>${js.map(jumpRow).join('')}</div>` : `<p class="muted">${t('Aucun saut noté sur cet exit.')}</p>`}
+    <div class="row wrap" style="margin-top:8px"><button class="btn" data-act="jumpAdd" data-id="${id}">${t('Noter un saut')}</button></div>`;
+}
+
+// --- Carnet (onglet Mes exits) ---
+function viewLog() {
+  const js = [...S.jumps].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
+  const exits = new Set(js.map(j => j.exitId || j.exitName)).size;
+  let html = `<div class="counter"><span class="big num">${js.length}</span><span class="sub">${tn(js.length, '{n} saut noté', '{n} sauts notés')}<br>${tn(exits, 'sur {n} exit', 'sur {n} exits')}</span></div>
+    <div class="row wrap"><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="flysight">${t('Importer une trace FlySight')}</label></div>
+    <p class="small muted">${t("La trace est lue sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement.")}</p>`;
+  let month = '';
+  for (const j of js) {
+    const m = new Date(j.date).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
+    if (m !== month) { html += `<div class="month">${esc(cap(m))}</div>`; month = m; }
+    html += jumpRow(j);
+  }
+  if (!js.length) html += `<p class="muted">${t("Note tes sauts depuis la fiche d'un exit, ou importe une trace FlySight.")}</p>`;
+  return html;
+}
+async function importTrackToLog(file) {
+  let tr; try { tr = await readTrack(file); } catch (e) { return toast(e.message); }
+  const near = S.exits.map(e => ({ e, d: dist({ lat: tr.a, lon: tr.o }, e) })).sort((x, y) => x.d - y.d)[0];
+  const e = near && near.d < 1500 ? near.e : null;
+  const j = { id: uid('j'), exitId: e?.id || null, exitName: e?.n || null, a: tr.a, o: tr.o, date: tr.t0.slice(0, 10), type: '', gear: lastGear(), wind: '', note: '', track: tr };
+  await saveJump(j);
+  toast(e ? t('Saut ajouté sur {n}', { n: e.n }) : t("Saut ajouté, sans exit de la base à moins de 1,5 km"));
+  go('#/jump/' + j.id);
+}
+
+// --- Fiche d'un saut ---
+function viewJump(id) {
+  const j = S.jumps.find(x => x.id === id);
+  if (!j) return backBtn() + `<h1>${t('Saut introuvable')}</h1>`;
+  const e = exitById(j.exitId), s = j.track?.stats;
+  return backBtn() + `<h1>${esc(e?.n || j.exitName || t('Sans exit'))}</h1>
+    <p class="muted" style="margin-top:0">${esc(cap(new Date(j.date).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })))}</p>
+    <dl class="kv panel">${j.type ? `<dt>${t('Type de saut')}</dt><dd>${esc(t(j.type))}</dd>` : ''}${j.gear ? `<dt>${t('Matériel')}</dt><dd>${esc(j.gear)}</dd>` : ''}
+      ${j.wind ? `<dt>${t('Vent')}</dt><dd>${esc(j.wind)}</dd>` : ''}${j.note ? `<dt>${t('Note')}</dt><dd style="white-space:pre-wrap">${esc(j.note)}</dd>` : ''}
+      ${!j.type && !j.gear && !j.wind && !j.note ? `<dt>${t('Note')}</dt><dd class="muted">–</dd>` : ''}</dl>
+    <h2>${t('Trace')}</h2>
+    ${s ? `<div class="metrics">
+        <div class="metric"><div class="v">${s.ff != null ? fr(s.ff, 1) : '–'}<small>s</small></div><div class="l">${t("Chute avant l'ouverture (env.)")}</div></div>
+        <div class="metric"><div class="v">${fr(s.vmax)}<small>km/h</small></div><div class="l">${t('Vitesse verticale max')}</div></div>
+        <div class="metric"><div class="v">${fr(s.dist)}<small>m</small></div><div class="l">${t('Distance horizontale')}</div></div>
+      </div>
+      <div class="chart"><div class="title"><b>${t('Trajectoire et terrain')}</b><span>${t('{d} m de dénivelé en {t} s', { d: fr(s.drop), t: fr(s.dur) })}</span></div><canvas id="cJump"></canvas></div>
+      <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")}</p>`
+    : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
+    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
+}
+// Profils de terrain connus pour un exit : mon profil laser, tableaux laser du topo enregistré
+async function terrainsOf(exitId) {
+  const out = [], e = exitById(exitId); if (!e) return out;
+  const m = S.mine.get(exitId); if (m?.laser?.length) out.push(m.laser);
+  if (e.u) { const rec = await DB.get('topos', e.u); if (rec) for (const p of (rec.laser?.length ? rec.laser : laserTablesFromWiki(rec.text))) out.push(p.pts); }
+  return out;
+}
+async function mountJump(id) {
+  const j = S.jumps.find(x => x.id === id), cv = $('#cJump'); if (!j?.track || !cv) return;
+  const terr = await terrainsOf(j.exitId);
+  const x = j.track.pts.map(p => p[0]), y = j.track.pts.map(p => p[1]), depth = Math.max(...y.map(v => -v), ...terr.flat().map(p => p.h));
+  const c = makeChart(cv, {
+    x, monotonic: false, noCursor: true, equal: true, xMin: Math.min(0, ...x), yMax: 0, xFmt: v => fr(v) + ' m',
+    series: [...terr.map(pts => ({ ...laserSeries(pts), color: '--muted' })), glideSeries(depth), { x, y, color: '--c-alt', width: 2.5 }],
+  });
+  c.draw();
+}
+
+// --- Plané : finesse, vitesse de chute, zone atteignable ---
+const glide = () => ({ f: 2.5, sink: 5, wind: true, ...(S.settings.glide || {}) });
+const glideSeries = depth => { const g = glide(); return { x: [0, depth * g.f], y: [0, -depth], color: '--green', width: 1.6, dash: [6, 5] }; };
+function glideSection(e) {
+  const g = glide(), R = e.h ? e.h * g.f : null;
+  return `<h2>${t('Plané et zone atteignable')}</h2>
+    <div class="panel"><div class="row wrap">
+      <label class="field" style="flex:1;min-width:120px;margin:0"><span>${t('Finesse')}</span><input type="number" step="0.1" min="0.2" max="10" data-glide="f" value="${g.f}"></label>
+      <label class="field" style="flex:1;min-width:120px;margin:0"><span>${t('Vitesse de chute (m/s)')}</span><input type="number" step="0.5" min="0.5" max="60" data-glide="sink" value="${g.sink}"></label></div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" data-glide="wind" ${g.wind ? 'checked' : ''}> ${t("Tenir compte du vent prévu à l'exit")}</label>
+      <p class="small muted" style="margin:10px 0">${R ? t('Depuis {h} m : portée {r} m sans vent, {s} s de vol.', { h: fr(e.h), r: fr(R), s: fr(e.h / g.sink) }) : t("Hauteur de l'exit inconnue : la zone ne peut pas être calculée.")}
+        ${t('Exemples : voile BASE finesse 2,5 et 5 m/s ; wingsuit finesse 2,5 et 15 m/s.')}</p>
+      ${R ? `<button class="btn" data-act="reach" data-id="${e.id}">${t('Voir la zone sur la carte')}</button>` : ''}</div>`;
+}
+// Vent prévu à l'altitude de l'exit pour l'heure en cours, si la météo de l'exit a été ouverte
+function windNow(exitId) {
+  const c = wxCache.get(exitId); if (!c) return null;
+  const h = c.data.hourly, key = new Date(Date.now() + (c.data.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 13);
+  const i = h.time.findIndex(x => x.slice(0, 13) === key);
+  return i < 0 ? null : wxAt(h, i, c.alt || Math.round(c.data.elevation || 0));
+}
+function offsetLatLng(lat, lon, d, bearingDeg) {
+  const b = bearingDeg * Math.PI / 180;
+  return [lat + d * Math.cos(b) / 111320, lon + d * Math.sin(b) / (111320 * Math.cos(lat * Math.PI / 180))];
+}
+async function showReach(id) {
+  const e = exitById(id); if (!e?.h) return;
+  const g = glide(), R = e.h * g.f;
+  let center = [e.a, e.o], w = null;
+  if (g.wind) { w = windNow(id); if (!w) toast(t("Ouvre la météo de l'exit pour tenir compte du vent prévu")); }
+  if (w) center = offsetLatLng(e.a, e.o, w.speed / 3.6 * (e.h / g.sink), (w.dir + 180) % 360);
+  go('#/map');
+  setTimeout(() => {
+    if (M.reach) M.map.removeLayer(M.reach);
+    const circle = L.circle(center, { radius: R, color: '#69F0AE', weight: 2, dashArray: '6 6', fillColor: '#69F0AE', fillOpacity: .1 });
+    M.reach = L.layerGroup([circle, ...(w ? [L.polyline([[e.a, e.o], center], { color: '#69F0AE', weight: 2 })] : [])]).addTo(M.map);
+    M.map.fitBounds(circle.getBounds(), { padding: [30, 30] });
+    const b = $('#mapReach') || Object.assign(document.createElement('div'), { id: 'mapReach' });
+    b.innerHTML = `${esc(t('Zone de plané : {r} m, finesse {f}', { r: fr(R), f: fr(g.f, 1) }))}${w ? ' · ' + esc(t('vent {v} km/h {d}', { v: fr(w.speed), d: compass(w.dir) })) : ''} <button class="link" data-act="reachClear">${t('Effacer')}</button>`;
+    $('#mapWrap').append(b); openSheet(id);
+  }, 120);
+}
+function clearReach() { if (M.reach) { M.map.removeLayer(M.reach); M.reach = null; } $('#mapReach')?.remove(); }

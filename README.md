@@ -11,6 +11,8 @@ Un seul Worker Cloudflare :
 
 - `GET /topo?u=…&lang=en` : le même topo traduit automatiquement (Workers AI, modèle m2m100, binding `AI` dans `wrangler.jsonc`), mise en cache 7 jours.
 
+Carnet de sauts, traces FlySight et plané : `public/js/jumps.js`, tout reste sur l'appareil (IndexedDB, sauvegarde exportée).
+
 L'interface existe en français et en anglais (Réglages > Langue) ; les textes sont dans `public/js/i18n.js`.
 
 Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle reste dans le navigateur de chaque utilisateur.

@@ -9,13 +9,13 @@ const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 // ===== Stockage (IndexedDB, repli en mémoire) =====
-const STORES = ['kv', 'mine', 'userExits', 'photos', 'topos'];
+const STORES = ['kv', 'mine', 'userExits', 'photos', 'topos', 'jumps'];
 const DB = {
   db: null, mem: null,
   open() {
     return new Promise((res, rej) => {
       let r;
-      try { r = indexedDB.open('basetopo', 1); } catch (e) { return rej(e); }
+      try { r = indexedDB.open('basetopo', 2); } catch (e) { return rej(e); }
       r.onupgradeneeded = () => STORES.forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);
@@ -163,9 +163,11 @@ function ask({ title, text = '', fields = [], ok = t('Valider'), danger = false 
   return new Promise(res => {
     const w = document.createElement('div');
     w.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:20px';
-    w.innerHTML = `<form class="panel" style="width:100%;max-width:420px;margin:0" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    w.innerHTML = `<form class="panel" style="width:100%;max-width:420px;margin:0;max-height:calc(100vh - 40px);overflow:auto" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <h3>${esc(title)}</h3>${text ? `<p class="muted" style="margin-top:0">${esc(text)}</p>` : ''}
-      ${fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input type="${f.type || 'text'}" name="${f.name}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''}></label>`).join('')}
+      ${fields.map(f => `<label class="field"><span>${esc(f.label)}</span>${f.type === 'select' ? `<select name="${f.name}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${String(f.value) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+        : f.type === 'textarea' ? `<textarea name="${f.name}" rows="3">${esc(f.value || '')}</textarea>`
+        : `<input type="${f.type || 'text'}" name="${f.name}" ${f.type === 'file' ? `accept="${esc(f.accept || '')}"` : `value="${esc(f.value || '')}"`} ${f.required ? 'required' : ''}>`}</label>`).join('')}
       <div class="row"><span class="spacer"></span><button type="button" class="btn" data-x>${t('Annuler')}</button><button type="submit" class="btn ${danger ? 'danger' : 'primary'}">${esc(ok)}</button></div></form>`;
     const close = v => { w.remove(); res(v); };
     w.querySelector('[data-x]').onclick = () => close(null);
@@ -245,6 +247,7 @@ const S = {
   data: null,            // { v, at, title, count, exits } : la base issue de la carte
   user: [],              // exits ajoutés par l'utilisateur
   exits: [], byId: new Map(),
+  jumps: [],            // carnet de sauts (sur l'appareil)
   mine: new Map(),       // couche personnelle : favori, à faire, fait, note, profil laser
   pos: null,             // dernière position connue
   filters: { q: '', country: '', hmin: '', type: '', status: '', topo: false },
@@ -273,6 +276,7 @@ async function loadAll() {
   // la plus récente des deux gagne
   S.data = [local?.data, bundled].filter(Boolean).sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0))[0] || { exits: [] };
   S.user = await DB.all('userExits');
+  S.jumps = await DB.all('jumps');
   for (const m of await DB.all('mine')) S.mine.set(m.id, m);
   rebuildIndex();
 }
