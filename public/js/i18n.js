@@ -143,6 +143,8 @@ const EN = {
   "Trace importée avant les contrôles : retire-la et réimporte-la pour la vérifier.": 'Track imported before the checks: remove it and import it again to check it.',
   'GPS imprécis pendant le vol (jusqu’à {v} m)': 'Inaccurate GPS during the flight (up to {v} m)', 'Peu de satellites (au plus bas {v})': 'Few satellites (as low as {v})',
   'Trou de {v} s dans la trace': '{v} s gap in the track', 'Trace validée': 'Track validated', 'Trace non validée': 'Track not validated', 'non validée': 'not validated',
+  'Vue de dessus': 'Top view', 'nord en haut, distances depuis l’exit': 'north up, distances from the exit', 'Exit': 'Exit', 'Posé': 'Landing',
+  'Vue de dessus : réimporte la trace pour l’afficher (traces importées avant la version 1.5.5).': 'Top view: import the track again to show it (tracks imported before version 1.5.5).',
   'Saut enregistré': 'Jump saved', 'Modifier le saut': 'Edit jump', 'Supprimer ce saut ?': 'Delete this jump?', 'Saut supprimé': 'Jump deleted', 'Carnet': 'Logbook',
   "La trace est lue sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement.": 'The track is read on your device: the exit closest to the starting point is picked automatically.',
   "Note tes sauts depuis la fiche d'un exit, ou importe une trace FlySight.": 'Log your jumps from an exit page, or import a FlySight track.',

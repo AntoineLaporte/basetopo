@@ -104,6 +104,7 @@ function analyseTrack(p) {
       ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), smax: Math.round(smax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
       gAvg: g.length ? Math.round(g.reduce((s, x) => s + x, 0) / g.length * 100) / 100 : null, gMax: g.length ? Math.round(Math.max(...g) * 100) / 100 : null,
       pullPt: pull != null ? at(pull) : null, arcPt: arc != null ? at(arc) : null,
+      pullGeo: pull != null ? ll(pull) : null, arcGeo: arc != null ? ll(arc) : null,
       valid: !issues.length, issues, warn,
     },
   };
@@ -201,6 +202,7 @@ function viewJump(id) {
         <div class="metric"><div class="v">${fr(s.dist)}<small>m</small></div><div class="l">${t('Distance horizontale')}</div></div>
       </div>
       <div class="chart"><div class="title"><b>${t('Trajectoire et terrain')}</b><span>${t('{d} m de dénivelé en {t} s', { d: fr(s.drop), t: fr(s.dur) })}</span></div><canvas id="cJump"></canvas></div>
+      ${topViewHtml(j)}
       <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")} ${t("Points : A = début de l'arc, O = ouverture.")}</p>`
     : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
     <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpMap" data-id="${j.id}">${t('Voir sur la carte')}</button><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
@@ -220,8 +222,28 @@ async function terrainsOf(exitId) {
   if (e.u) { const rec = await DB.get('topos', e.u); if (rec) for (const p of (rec.laser?.length ? rec.laser : laserTablesFromWiki(rec.text))) out.push(p.pts); }
   return out;
 }
+// Vue de dessus (2D, nord en haut) : seulement pour une trace validée qui contient le chemin GPS
+const topViewOk = j => j.track?.stats?.valid === true && j.track.geo?.length > 1;
+function topViewHtml(j) {
+  if (topViewOk(j)) return `<div class="chart"><div class="title"><b>${t('Vue de dessus')}</b><span>${t('nord en haut, distances depuis l’exit')}</span></div><canvas id="cTop"></canvas></div>`;
+  if (j.track?.stats?.valid === true) return `<p class="small muted">${t('Vue de dessus : réimporte la trace pour l’afficher (traces importées avant la version 1.5.5).')}</p>`;
+  return '';
+}
+function drawTopView(j) {
+  const cv = $('#cTop'); if (!cv || !topViewOk(j)) return;
+  const [a0, o0] = j.track.geo[0], k = Math.cos(a0 * Math.PI / 180) * 111320;
+  const en = g => [(g[1] - o0) * k, (g[0] - a0) * 111320];
+  const pts = j.track.geo.map(en), x = pts.map(p => p[0]), y = pts.map(p => p[1]), s = j.track.stats;
+  const dot = (g, color, label) => g && { x: en(g)[0], y: en(g)[1], color, label };
+  makeChart(cv, {
+    x, monotonic: false, noCursor: true, equal: true, xFmt: v => fr(v) + ' m',
+    series: [{ x, y, color: '--c-alt', width: 2.5 }],
+    dots: [dot(j.track.geo[0], '--green', t('Exit')), dot(s.arcGeo, '--c-alt', 'A'), dot(s.pullGeo, '--red', 'O'), dot(j.track.geo[j.track.geo.length - 1], '--primary', t('Posé'))].filter(Boolean),
+  }).draw();
+}
 async function mountJump(id) {
   const j = S.jumps.find(x => x.id === id), cv = $('#cJump'); if (!j?.track || !cv) return;
+  drawTopView(j);
   const terr = await terrainsOf(j.exitId);
   const x = j.track.pts.map(p => p[0]), y = j.track.pts.map(p => p[1]), depth = Math.max(...y.map(v => -v), ...terr.flat().map(p => p.h));
   const c = makeChart(cv, {

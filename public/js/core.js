@@ -97,7 +97,7 @@ function makeChart(canvas, cfg) {
       const x = X(d.x), y = Y(Math.max(yMin, Math.min(yMax, d.y)));
       c.fillStyle = cssVar(d.color); c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fill();
       c.strokeStyle = cssVar('--surface'); c.lineWidth = 1.5; c.stroke();
-      if (d.label) { c.font = '700 12px ' + cssVar('--font'); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(d.label, x + 7, y); }
+      if (d.label) { c.font = '700 12px ' + cssVar('--font'); const right = x + 7 + c.measureText(d.label).width > w - 2; c.textAlign = right ? 'right' : 'left'; c.textBaseline = 'middle'; c.fillText(d.label, right ? x - 7 : x + 7, y); }
     }
     for (const m of cfg.markers || []) {
       if (m.i == null || m.i < 0 || m.i >= n) continue;
