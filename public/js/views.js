@@ -71,7 +71,7 @@ function viewMine() {
   if (tab === 'jumps' && BETA) return chips + viewLog() + `<p class="small muted" style="margin-top:24px">${t('Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.')}</p>`;
   const list = tab === 'user' ? S.user : [...S.mine.values()].filter(m => tab === 'note' ? m.note : m[tab]).map(m => exitById(m.id)).filter(Boolean);
   const empty = { fav: 'Touche ★ sur un exit pour le retrouver ici.', todo: 'Marque les exits que tu veux sauter : ta liste de trip.', done: 'Les exits que tu as déjà sautés.', note: 'Les exits sur lesquels tu as écrit une note.', user: 'Appui long sur la carte pour ajouter un exit absent de la base.' };
-  return `<h1>${t('Mes exits')}</h1><div class="chips">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>
+  return `${chips}
     ${list.length ? `<div class="list">${list.sort((a, b) => a.n.localeCompare(b.n, lang())).map(e => exitRow(e)).join('')}</div>` : `<p class="muted">${t(empty[tab])}</p>`}
     ${list.length && tab !== 'user' ? `<p><button class="btn ghost" data-act="mineOnMap" data-v="${tab}">${t('Voir sur la carte')}</button></p>` : ''}
     <p class="small muted" style="margin-top:24px">${t('Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.')}</p>`;
