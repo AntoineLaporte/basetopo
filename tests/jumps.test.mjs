@@ -32,6 +32,7 @@ for (const [name, file] of [['FlySight 1', fs1], ['FlySight 2', fs2]]) {
     assert.ok(Math.abs(tr.stats.drop - 600) < 15, `dénivelé ${tr.stats.drop} m`);
     assert.ok(tr.pts.length <= 401 && tr.pts[0][0] < 2 && Math.abs(tr.pts[0][1]) < 3, 'profil qui part de l\'exit');
     assert.ok(tr.pts.every((p, i) => !i || p[1] <= tr.pts[i - 1][1] + 0.5), 'toujours en descente');
+    assert.equal(tr.geo.length, tr.pts.length); assert.ok(Math.abs(tr.geo[0][0] - tr.a) < 1e-5, 'trajectoire GPS depuis l\'exit');
   });
 }
 // Wingsuit simulée à 5 Hz : 10 s au bord, mise en vitesse 3 s (finesse < 1), vol plané 40 s (finesse 2), ouverture

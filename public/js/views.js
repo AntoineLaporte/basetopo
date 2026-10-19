@@ -236,6 +236,7 @@ const ACT = {
     const id = el.dataset.id; await DB.del('jumps', id); S.jumps = S.jumps.filter(j => j.id !== id); toast(t('Saut supprimé')); leaveJump();
   },
   reach: el => showReach(el.dataset.id),
+  jumpMap: el => showJumpOnMap(el.dataset.id),
   reachClear: () => clearReach(),
   async editUser(el) {
     const e = exitById(el.dataset.id);

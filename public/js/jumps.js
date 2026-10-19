@@ -91,14 +91,15 @@ function analyseTrack(p) {
   for (let i = Math.max(ex + 10, pull ?? 0); i < p.length; i++) { const w = p.slice(i, i + 15); if (w.length >= 10 && w.every(x => Math.abs(x.v) < 1)) { land = i; break; } }
   const at = i => [Math.round(dist({ lat: e.a, lon: e.o }, p[i]) * 10) / 10, Math.round((p[i].h - e.h) * 10) / 10];
   const pts = [], step = Math.max(1, Math.ceil((land - ex + 1) / 400));
-  for (let i = ex; i <= land; i += step) pts.push(at(i));
-  if (pts.length && (land - ex) % step) pts.push(at(land));
+  const geo = [], ll = i => [+p[i].a.toFixed(6), +p[i].o.toFixed(6)];
+  for (let i = ex; i <= land; i += step) { pts.push(at(i)); geo.push(ll(i)); }
+  if (pts.length && (land - ex) % step) { pts.push(at(land)); geo.push(ll(land)); }
   const sec = i => i == null ? null : Math.round((p[i].t - e.t) / 100) / 10;
   let vmax = 0, smax = 0, g = [];
   for (let i = ex; i <= (pull ?? land); i++) { if (p[i].v > vmax) vmax = p[i].v; if (p[i].st > smax) smax = p[i].st; const x = finesseAt(p[i]); if (x != null) g.push(x); }
   const last = pts[pts.length - 1];
   return {
-    t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts,
+    t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts, geo,
     stats: {
       ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), smax: Math.round(smax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
       gAvg: g.length ? Math.round(g.reduce((s, x) => s + x, 0) / g.length * 100) / 100 : null, gMax: g.length ? Math.round(Math.max(...g) * 100) / 100 : null,
@@ -137,10 +138,12 @@ async function fillJump(j, r) {
 const jumpRow = j => {
   const e = exitById(j.exitId);
   const info = [j.type && t(j.type), j.gear].filter(Boolean).join(' · ');
-  return `<button class="jump" data-act="nav" data-to="#/jump/${j.id}"><span class="n num">${new Date(j.date).getDate()}</span>
+  return `<div class="jumprow"><button class="jump" data-act="nav" data-to="#/jump/${j.id}"><span class="n num">${new Date(j.date).getDate()}</span>
     <span><span class="loc">${esc(e?.n || j.exitName || t('Sans exit'))}</span><br><span class="meta">${esc(info)}</span></span>
-    <span class="fig">${j.track ? `${fr(j.track.stats.drop)} m<small>${j.track.stats.valid === false ? `<span style="color:var(--orange)">${t('non validée')}</span>` : t('trace')}</small>` : ''}</span></button>`;
+    <span class="fig">${j.track ? `${fr(j.track.stats.drop)} m<small>${j.track.stats.valid === false ? `<span style="color:var(--orange)">${t('non validée')}</span>` : t('trace')}</small>` : ''}</span></button>
+    <button class="iconbtn mapbtn" data-act="jumpMap" data-id="${j.id}" aria-label="${t('Voir sur la carte')}" title="${t('Voir sur la carte')}">${IC_MAP}</button></div>`;
 };
+const IC_MAP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>';
 
 // --- Fiche d'un exit : mes sauts ici ---
 function jumpsSection(id) {
@@ -200,7 +203,7 @@ function viewJump(id) {
       <div class="chart"><div class="title"><b>${t('Trajectoire et terrain')}</b><span>${t('{d} m de dénivelé en {t} s', { d: fr(s.drop), t: fr(s.dur) })}</span></div><canvas id="cJump"></canvas></div>
       <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")} ${t("Points : A = début de l'arc, O = ouverture.")}</p>`
     : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
-    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
+    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpMap" data-id="${j.id}">${t('Voir sur la carte')}</button><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
 }
 // Statut de la trace : validée ou non (raisons), et avertissements de qualité GPS
 const ISSUE_TXT = { few: 'Moins de 50 points GPS', noExit: "Exit non détecté : départ pris au point le plus haut", noPull: "Pas assez de points après l'exit pour trouver l'ouverture", short: "Moins de 5 s entre l'exit et l'ouverture" };
@@ -270,6 +273,25 @@ async function showReach(id) {
     const b = $('#mapReach') || Object.assign(document.createElement('div'), { id: 'mapReach' });
     b.innerHTML = `${esc(t('Zone de plané : {r} m, finesse {f}', { r: fr(R), f: fr(g.f, 1) }))}${w ? ' · ' + esc(t('vent {v} km/h {d}', { v: fr(w.speed), d: compass(w.dir) })) : ''} <button class="link" data-act="reachClear">${t('Effacer')}</button>`;
     $('#mapWrap').append(b); openSheet(id);
+  }, 120);
+}
+// Saut sur la carte : sa trajectoire GPS si la trace en a une (imports récents), sinon l'exit ou le point de départ
+function showJumpOnMap(id) {
+  const j = S.jumps.find(x => x.id === id); if (!j) return;
+  const e = exitById(j.exitId), geo = j.track?.geo;
+  if (!geo?.length) { if (e) return focusExit(e.id, 15); }
+  go('#/map');
+  setTimeout(() => {
+    clearReach(); M.map.invalidateSize();
+    const start = geo?.[0] || [j.track?.a ?? j.a, j.track?.o ?? j.o];
+    const layers = [L.circleMarker(start, { radius: 7, color: '#fff', weight: 2, fillColor: '#69F0AE', fillOpacity: 1 })];
+    if (geo?.length > 1) layers.unshift(L.polyline(geo, { color: '#FFAB40', weight: 4, opacity: .95 })), layers.push(L.circleMarker(geo[geo.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#FF5252', fillOpacity: 1 }));
+    M.reach = L.layerGroup(layers).addTo(M.map);
+    if (geo?.length > 1) M.map.fitBounds(L.latLngBounds(geo), { paddingTopLeft: [40, 120], paddingBottomRight: [40, e ? 230 : 60], maxZoom: 17 }); else M.map.setView(start, 15);
+    const b = Object.assign(document.createElement('div'), { id: 'mapReach' });
+    b.innerHTML = `${esc(t('Saut du {d}', { d: fmtDate(j.date) }))}${geo?.length > 1 ? '' : ' · ' + esc(t('pas de trajectoire GPS'))} <button class="link" data-act="reachClear">${t('Effacer')}</button>`;
+    $('#mapWrap').append(b);
+    if (e) openSheet(e.id);
   }, 120);
 }
 function clearReach() { if (M.reach) { M.map.removeLayer(M.reach); M.reach = null; } $('#mapReach')?.remove(); }

@@ -214,3 +214,8 @@ table.wx tr.now td { background:var(--surface2); }
 #mapReach .link { color:inherit; text-decoration:underline; }
 
 .chips.wrap { flex-wrap:wrap; overflow:visible; }
+
+/* Carnet : ligne d'un saut + bouton carte */
+.jumprow { display:flex; align-items:center; gap:6px; border-bottom:1px solid var(--line); }
+.jumprow .jump { flex:1; min-width:0; border-bottom:0; }
+.iconbtn.mapbtn { color:var(--primary); display:grid; place-items:center; width:40px; height:40px; }
