@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const src = f => fs.readFileSync(new URL(`../public/js/${f}`, import.meta.url), 'utf8');
-const ctx = { console, navigator: {}, document: {} };
+const ctx = { console, navigator: {}, document: {}, location: { hostname: 'localhost' } };
 vm.runInNewContext(src('core.js') + src('i18n.js') + src('jumps.js') + ';this.parse = parseFlySight; this.analyse = analyseTrack; this.S = S;', ctx);
 
 // Saut simulé à 5 Hz : 10 s au bord, chute libre 8 s, ouverture, voile à 5 m/s jusqu'à 600 m sous l'exit, posé

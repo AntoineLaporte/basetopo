@@ -65,10 +65,10 @@ function viewNear() {
 // ===== Mes exits =====
 function viewMine() {
   const tab = S.ui.mineTab || 'fav';
-  const tabs = [['fav', 'Favoris'], ['todo', 'À faire'], ['done', 'Faits'], ['note', 'Notes'], ['user', 'Ajoutés'], ['jumps', 'Carnet']];
+  const tabs = [['fav', 'Favoris'], ['todo', 'À faire'], ['done', 'Faits'], ['note', 'Notes'], ['user', 'Ajoutés'], ...(BETA ? [['jumps', 'Carnet']] : [])];
   const count = k => k === 'jumps' ? S.jumps.length : k === 'user' ? S.user.length : [...S.mine.values()].filter(m => k === 'note' ? m.note : m[k]).length;
   const chips = `<h1>${t('Mes exits')}</h1><div class="chips">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>`;
-  if (tab === 'jumps') return chips + viewLog() + `<p class="small muted" style="margin-top:24px">${t('Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.')}</p>`;
+  if (tab === 'jumps' && BETA) return chips + viewLog() + `<p class="small muted" style="margin-top:24px">${t('Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.')}</p>`;
   const list = tab === 'user' ? S.user : [...S.mine.values()].filter(m => tab === 'note' ? m.note : m[tab]).map(m => exitById(m.id)).filter(Boolean);
   const empty = { fav: 'Touche ★ sur un exit pour le retrouver ici.', todo: 'Marque les exits que tu veux sauter : ta liste de trip.', done: 'Les exits que tu as déjà sautés.', note: 'Les exits sur lesquels tu as écrit une note.', user: 'Appui long sur la carte pour ajouter un exit absent de la base.' };
   return `<h1>${t('Mes exits')}</h1><div class="chips">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>
@@ -112,7 +112,7 @@ const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" targe
 function mountExit(id) {
   mountTopo(); mountPhotos('x:' + id);
   const m = S.mine.get(id), cv = $('#cLaser');
-  if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }, glideSeries(Math.max(...m.laser.map(l => l.h)))], noCursor: true, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
+  if (cv && m?.laser?.length) { const s = laserSeries(m.laser); const c = makeChart(cv, { series: [{ ...s, color: '--primary' }, glideSeries(Math.max(...m.laser.map(l => l.h)))].filter(Boolean), noCursor: true, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m' }); c.draw(); S.ui.charts = [c]; }
 }
 
 // ===== Réglages =====
@@ -146,6 +146,7 @@ function viewSettings() {
     <h2>${t('Sauvegarde')}</h2><p class="muted small" style="margin-top:-4px">${t('Favoris, listes, notes, profils laser, exits ajoutés et photos restent sur ton appareil. Exporte-les pour les garder ou les passer sur un autre appareil.')}</p>
     <div class="row wrap"><button class="btn" data-act="export">${t('Exporter une sauvegarde')}</button><label class="btn"><input type="file" class="vh" accept=".json,application/json" data-file="backup">${t('Restaurer une sauvegarde')}</label></div>
     <h2>${t('À propos')}</h2><p class="small muted">${t('BASE Topo, version {v}. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : {topos}. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : {meteo}. Aucune donnée personnelle ne quitte ton appareil.', { v: esc(S.ui.appVer || t('sans cache hors ligne')), topos: t('{a} et {b}', { a: link('https://www.base-jump.org', 'base-jump.org'), b: link('https://aesbase.miraheze.org', 'AES BASE') }), meteo: link('https://open-meteo.com', 'Open-Meteo') })}</p>
+    ${BETA ? `<p class="small"><span class="badge warn" style="margin-left:0">${t('bêta')}</span> ${t('Fonctions en test actives sur cette adresse : carnet de sauts, traces FlySight, plané. Elles ne sont pas visibles sur basetopo.app.')}</p>` : ''}
     <p><button class="btn" data-act="forceUpdate">${t("Forcer la mise à jour de l'app")}</button></p>
     <p class="small muted">${t('Le BASE jump est une activité à haut risque. Les informations de cette app sont communautaires et peuvent être fausses ou périmées : vérifie toujours sur place.')}</p>`;
 }

@@ -40,7 +40,7 @@ async function openPhoto(id) {
 function showTerrain(lz) {
   const box = $('#topoLaser'); if (!box || !lz.length) return;
   box.innerHTML = lz.map((p, i) => `<div class="chart"><div class="title"><b>${t('Profil du terrain')}</b><span>${esc(p.title)} · ${tn(p.pts.length, "{n} mesure, jusqu'à {h} m sous l'exit", "{n} mesures, jusqu'à {h} m sous l'exit", { h: fr(p.pts[p.pts.length - 1].h) })}</span></div><canvas data-topo-laser="${i}"></canvas></div>`).join('')
-    + `<p class="small muted" style="margin:-4px 0 10px">${t("Courbe tirée du tableau laser du topo : hauteur sous l'exit et avancée du terrain. La ligne pointillée est la verticale de l'exit.")} ${t('En vert, le plané à la finesse {f}.', { f: fr(glide().f, 1) })}</p>`;
+    + `<p class="small muted" style="margin:-4px 0 10px">${t("Courbe tirée du tableau laser du topo : hauteur sous l'exit et avancée du terrain. La ligne pointillée est la verticale de l'exit.")} ${BETA ? t('En vert, le plané à la finesse {f}.', { f: fr(glide().f, 1) }) : ''}</p>`;
   lz.forEach((p, i) => drawTerrain(box.querySelector(`[data-topo-laser="${i}"]`), p.pts));
 }
 // Courbe de terrain : avancée du terrain (horizontal) en fonction de la hauteur sous l'exit (vertical)
@@ -49,7 +49,7 @@ function drawTerrain(cv, pts) {
   const s = laserSeries(pts), maxH = Math.max(...pts.map(p => p.h));
   const c = makeChart(cv, {
     x: s.x, monotonic: false, equal: true, xMin: Math.min(0, ...s.x), yMax: 0, xFmt: v => fr(v) + ' m',
-    series: [{ ...s, color: '--primary' }, { x: [0, 0], y: [0, -maxH], color: '--muted', width: 1, dash: [4, 4] }, glideSeries(maxH)],
+    series: [{ ...s, color: '--primary' }, { x: [0, 0], y: [0, -maxH], color: '--muted', width: 1, dash: [4, 4] }, glideSeries(maxH)].filter(Boolean),
     tip: i => [t("{h} m sous l'exit", { h: fr(-s.y[i]) }), t('avancée {d} m', { d: fr(s.x[i]) })],
   });
   c.draw();

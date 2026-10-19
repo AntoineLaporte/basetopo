@@ -2,6 +2,8 @@
 // Tout reste sur l'appareil (IndexedDB) et part dans la sauvegarde exportée ; rien n'est envoyé au serveur.
 // Saut : { id, exitId, exitName, a, o, date, type, gear, wind, note, track?, at }
 // Trace : { t0, pts:[[distance horizontale depuis l'exit, hauteur par rapport à l'exit]], stats:{ ff, vmax, dist, drop, dur } }
+// Fonctions en test : visibles partout sauf sur le domaine public basetopo.app (adresse workers.dev, tests locaux)
+const BETA = !/(^|\.)basetopo\.app$/.test(location.hostname);
 const JUMP_TYPES = ['Slider up', 'Slider down', 'Slider off', 'Static line / PCA', 'Wingsuit', 'Tracking'];
 
 // --- Lecture d'un fichier FlySight (TRACK.CSV de FlySight 1 ou 2) ---
@@ -126,6 +128,7 @@ const jumpRow = j => {
 
 // --- Fiche d'un exit : mes sauts ici ---
 function jumpsSection(id) {
+  if (!BETA) return '';
   const js = jumpsOf(id);
   return `<h2>${t('Mes sauts ici')}</h2>
     ${js.length ? `<div>${js.map(jumpRow).join('')}</div>` : `<p class="muted">${t('Aucun saut noté sur cet exit.')}</p>`}
@@ -195,7 +198,7 @@ async function mountJump(id) {
   const x = j.track.pts.map(p => p[0]), y = j.track.pts.map(p => p[1]), depth = Math.max(...y.map(v => -v), ...terr.flat().map(p => p.h));
   const c = makeChart(cv, {
     x, monotonic: false, noCursor: true, equal: true, xMin: Math.min(0, ...x), yMax: 0, xFmt: v => fr(v) + ' m',
-    series: [...terr.map(pts => ({ ...laserSeries(pts), color: '--muted' })), glideSeries(depth), { x, y, color: '--c-alt', width: 2.5 }],
+    series: [...terr.map(pts => ({ ...laserSeries(pts), color: '--muted' })), glideSeries(depth), { x, y, color: '--c-alt', width: 2.5 }].filter(Boolean),
     dots: [j.track.stats.arcPt && { x: j.track.stats.arcPt[0], y: j.track.stats.arcPt[1], color: '--c-alt', label: 'A' }, j.track.stats.pullPt && { x: j.track.stats.pullPt[0], y: j.track.stats.pullPt[1], color: '--red', label: 'O' }].filter(Boolean),
   });
   c.draw();
@@ -203,8 +206,9 @@ async function mountJump(id) {
 
 // --- Plané : finesse, vitesse de chute, zone atteignable ---
 const glide = () => ({ f: 2.5, sink: 5, wind: true, ...(S.settings.glide || {}) });
-const glideSeries = depth => { const g = glide(); return { x: [0, depth * g.f], y: [0, -depth], color: '--green', width: 1.6, dash: [6, 5] }; };
+const glideSeries = depth => { if (!BETA) return null; const g = glide(); return { x: [0, depth * g.f], y: [0, -depth], color: '--green', width: 1.6, dash: [6, 5] }; };
 function glideSection(e) {
+  if (!BETA) return '';
   const g = glide(), R = e.h ? e.h * g.f : null;
   return `<h2>${t('Plané et zone atteignable')}</h2>
     <div class="panel"><div class="row wrap">
