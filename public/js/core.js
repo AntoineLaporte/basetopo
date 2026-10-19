@@ -9,13 +9,13 @@ const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 // ===== Stockage (IndexedDB, repli en mémoire) =====
-const STORES = ['kv', 'mine', 'userExits', 'photos', 'topos', 'jumps'];
+const STORES = ['kv', 'mine', 'userExits', 'photos', 'topos', 'jumps', 'tracks'];
 const DB = {
   db: null, mem: null,
   open() {
     return new Promise((res, rej) => {
       let r;
-      try { r = indexedDB.open('basetopo', 2); } catch (e) { return rej(e); }
+      try { r = indexedDB.open('basetopo', 3); } catch (e) { return rej(e); }
       r.onupgradeneeded = () => STORES.forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);

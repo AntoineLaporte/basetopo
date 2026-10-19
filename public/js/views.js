@@ -172,14 +172,14 @@ async function downloadTopos(country) {
 // ===== Sauvegarde =====
 async function exportBackup() {
   const photos = await Promise.all((await DB.all('photos')).map(async p => ({ ...p, blob: undefined, data: await blobToDataUrl(p.blob) })));
-  const data = { app: 'basetopo', v: 1, at: new Date().toISOString(), mine: [...S.mine.values()], user: S.user, jumps: S.jumps, photos };
+  const data = { app: 'basetopo', v: 1, at: new Date().toISOString(), mine: [...S.mine.values()], user: S.user, jumps: S.jumps, tracks: await DB.all('tracks'), photos };
   await saveFile(`basetopo-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data));
 }
 async function restoreBackup(file) {
   try {
     const d = JSON.parse(await file.text());
     if (d.app !== 'basetopo') throw new Error(t("ce fichier n'est pas une sauvegarde BASE Topo"));
-    await DB.putMany('mine', d.mine || []); await DB.putMany('userExits', d.user || []); await DB.putMany('jumps', d.jumps || []); S.jumps = await DB.all('jumps');
+    await DB.putMany('mine', d.mine || []); await DB.putMany('userExits', d.user || []); await DB.putMany('jumps', d.jumps || []); await DB.putMany('tracks', d.tracks || []); S.jumps = await DB.all('jumps');
     await DB.putMany('photos', (d.photos || []).map(p => { const { data, ...rest } = p; return { ...rest, blob: dataUrlToBlob(data) }; }));
     S.user = await DB.all('userExits'); S.mine = new Map((await DB.all('mine')).map(m => [m.id, m])); rebuildIndex(); relinkMine(); refreshMarkers();
     toast(t('Sauvegarde restaurée : {m} exits personnels, {u} ajoutés', { m: (d.mine || []).length, u: (d.user || []).length })); render();
@@ -230,10 +230,11 @@ const ACT = {
     const j = S.jumps.find(x => x.id === el.dataset.id), r = await ask({ title: t('Modifier le saut'), ok: t('Enregistrer'), fields: jumpForm(j) });
     if (!r) return; await saveJump(await fillJump(j, r)); render();
   },
-  async jumpDropTrack(el) { const j = S.jumps.find(x => x.id === el.dataset.id); delete j.track; await saveJump(j); render(); },
+  async jumpDropTrack(el) { const j = S.jumps.find(x => x.id === el.dataset.id); delete j.track; await DB.del('tracks', j.id); await saveJump(j); render(); },
+  jumpDownload: el => downloadTrack(el.dataset.id),
   async jumpDel(el) {
     if (!await ask({ title: t('Supprimer ce saut ?'), ok: t('Supprimer'), danger: true })) return;
-    const id = el.dataset.id; await DB.del('jumps', id); S.jumps = S.jumps.filter(j => j.id !== id); toast(t('Saut supprimé')); leaveJump();
+    const id = el.dataset.id; await DB.del('jumps', id); await DB.del('tracks', id); S.jumps = S.jumps.filter(j => j.id !== id); toast(t('Saut supprimé')); leaveJump();
   },
   reach: el => showReach(el.dataset.id),
   jumpMap: el => showJumpOnMap(el.dataset.id),
@@ -306,7 +307,7 @@ document.addEventListener('change', async e => {
   }
   if (t.dataset.file === 'backup') { const f = t.files[0]; t.value = ''; if (f) restoreBackup(f); return; }
   if (t.dataset.file === 'flysight') { const f = t.files[0]; t.value = ''; if (f) importTrackToLog(f); return; }
-  if (t.dataset.file === 'jumpTrack') { const f = t.files[0], j = S.jumps.find(x => x.id === t.dataset.id); t.value = ''; if (f && j) { try { j.track = await readTrack(f); await saveJump(j); render(); } catch (err) { toast(err.message); } } return; }
+  if (t.dataset.file === 'jumpTrack') { const f = t.files[0], j = S.jumps.find(x => x.id === t.dataset.id); t.value = ''; if (f && j) { try { await attachTrack(j, f); await saveJump(j); render(); } catch (err) { toast(err.message); } } return; }
   if (t.dataset.glide) { const g = glide(), k = t.dataset.glide; g[k] = k === 'wind' ? t.checked : (+t.value > 0 ? +t.value : g[k]); S.settings.glide = g; saveSettings(); render(); return; }
   if (t.dataset.change === 'photo') { const files = [...t.files]; t.value = ''; addPhotos(t.dataset.owner, files); }
 });

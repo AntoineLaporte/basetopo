@@ -109,7 +109,15 @@ function analyseTrack(p) {
     },
   };
 }
-async function readTrack(file) { return analyseTrack(parseFlySight(await file.text())); }
+// Version de l'analyse : quand elle change, les traces dont le fichier est gardé sont réanalysées à l'ouverture
+const TRACK_V = 2;
+// Lit le fichier, l'analyse, et garde le fichier d'origine sur l'appareil (store « tracks ») pour le téléchargement
+async function readTrack(file) { const text = await file.text(); const tr = analyseTrack(parseFlySight(text)); tr.v = TRACK_V; return { tr, text, name: file.name }; }
+async function attachTrack(j, file) {
+  const { tr, text, name } = await readTrack(file);
+  j.track = tr; await DB.put('tracks', { id: j.id, name, text });
+}
+async function trackFile(id) { try { return await DB.get('tracks', id); } catch { return null; } }
 
 // --- Données ---
 const jumpsOf = exitId => S.jumps.filter(j => j.exitId === exitId).sort((a, b) => b.date.localeCompare(a.date));
@@ -132,7 +140,7 @@ const jumpForm = (j = {}) => [
 async function fillJump(j, r) {
   Object.assign(j, { date: r.date || today(), type: r.type || '', gear: (r.gear || '').trim(), wind: (r.wind || '').trim(), note: (r.note || '').trim() });
   if (r.track instanceof File && r.track.size) {
-    try { j.track = await readTrack(r.track); } catch (e) { toast(e.message); }
+    try { await attachTrack(j, r.track); } catch (e) { toast(e.message); }
   }
   return j;
 }
@@ -173,10 +181,12 @@ function viewLog() {
   return html;
 }
 async function importTrackToLog(file) {
-  let tr; try { tr = await readTrack(file); } catch (e) { return toast(e.message); }
+  let read; try { read = await readTrack(file); } catch (e) { return toast(e.message); }
+  const tr = read.tr;
   const near = S.exits.map(e => ({ e, d: dist({ lat: tr.a, lon: tr.o }, e) })).sort((x, y) => x.d - y.d)[0];
   const e = near && near.d < 1500 ? near.e : null;
   const j = { id: uid('j'), exitId: e?.id || null, exitName: e?.n || null, a: tr.a, o: tr.o, date: tr.t0.slice(0, 10), type: '', gear: lastGear(), wind: '', note: '', track: tr };
+  await DB.put('tracks', { id: j.id, name: read.name, text: read.text });
   await saveJump(j);
   toast(e ? t('Saut ajouté sur {n}', { n: e.n }) : t("Saut ajouté, sans exit de la base à moins de 1,5 km"));
   go('#/jump/' + j.id);
@@ -193,7 +203,7 @@ function viewJump(id) {
       ${j.wind ? `<dt>${t('Vent')}</dt><dd>${esc(j.wind)}</dd>` : ''}${j.note ? `<dt>${t('Note')}</dt><dd style="white-space:pre-wrap">${esc(j.note)}</dd>` : ''}
       ${!j.type && !j.gear && !j.wind && !j.note ? `<dt>${t('Note')}</dt><dd class="muted">–</dd>` : ''}</dl>
     <h2>${t('Trace')}</h2>
-    ${s ? `${traceStatus(s)}<div class="metrics">
+    ${s ? `${traceStatus({ ...s, jumpId: j.id })}<div class="metrics">
         <div class="metric"><div class="v">${s.ff != null ? fr(s.ff, 1) : '–'}<small>s</small></div><div class="l">${t("Chute avant l'ouverture (env.)")}</div></div>
         <div class="metric"><div class="v">${s.arc != null ? fr(s.arc, 1) : '–'}<small>s</small></div><div class="l">${t("Début de l'arc")}</div></div>
         <div class="metric"><div class="v">${s.smax != null ? fr(s.smax) : '–'}<small>km/h</small></div><div class="l">${t('Vitesse totale max')}</div></div>
@@ -205,12 +215,13 @@ function viewJump(id) {
       ${topViewHtml(j)}
       <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")} ${t("Points : A = début de l'arc, O = ouverture.")}</p>`
     : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
-    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpMap" data-id="${j.id}">${t('Voir sur la carte')}</button><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
+    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpMap" data-id="${j.id}">${t('Voir sur la carte')}</button><span id="jumpDl"></span><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
 }
 // Statut de la trace : validée ou non (raisons), et avertissements de qualité GPS
 const ISSUE_TXT = { few: 'Moins de 50 points GPS', noExit: "Exit non détecté : départ pris au point le plus haut", noPull: "Pas assez de points après l'exit pour trouver l'ouverture", short: "Moins de 5 s entre l'exit et l'ouverture" };
 function traceStatus(s) {
-  if (s.valid == null) return `<p class="small muted">${t("Trace importée avant les contrôles : retire-la et réimporte-la pour la vérifier.")}</p>`;
+  if (s.valid == null) return `<div class="note"><b>${t('Trace à réimporter')}</b><br>${t("Elle a été importée avant les contrôles et sans le chemin GPS (vue de dessus, carte). Réimporte le même fichier FlySight : le saut garde sa date et ses notes.")}
+    <p style="margin:10px 0 0"><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${s.jumpId}">${t('Réimporter la trace')}</label></p></div>`;
   const w = (s.warn || []).map(x => x.k === 'acc' ? t('GPS imprécis pendant le vol (jusqu’à {v} m)', { v: x.v }) : x.k === 'sv' ? t('Peu de satellites (au plus bas {v})', { v: x.v }) : t('Trou de {v} s dans la trace', { v: fr(x.v, 1) }));
   return `<div class="note ${s.valid ? 'ok' : ''}"><b>${t(s.valid ? 'Trace validée' : 'Trace non validée')}</b>
     ${s.issues.length ? `<br>${s.issues.map(k => esc(t(ISSUE_TXT[k]))).join('<br>')}` : ''}${w.length ? `<br><span class="muted">${w.map(esc).join('<br>')}</span>` : ''}</div>`;
@@ -242,7 +253,14 @@ function drawTopView(j) {
   }).draw();
 }
 async function mountJump(id) {
-  const j = S.jumps.find(x => x.id === id), cv = $('#cJump'); if (!j?.track || !cv) return;
+  const j = S.jumps.find(x => x.id === id); if (!j?.track) return;
+  const raw = await trackFile(id);
+  if (raw) {
+    // analyse plus ancienne que le code : on la refait depuis le fichier gardé
+    if (j.track.v !== TRACK_V) { try { j.track = { ...analyseTrack(parseFlySight(raw.text)), v: TRACK_V }; await saveJump(j); return render(); } catch { } }
+    const b = $('#jumpDl'); if (b) b.innerHTML = `<button class="btn" data-act="jumpDownload" data-id="${id}">${t('Télécharger le fichier')}</button>`;
+  }
+  const cv = $('#cJump'); if (!cv) return;
   drawTopView(j);
   const terr = await terrainsOf(j.exitId);
   const x = j.track.pts.map(p => p[0]), y = j.track.pts.map(p => p[1]), depth = Math.max(...y.map(v => -v), ...terr.flat().map(p => p.h));
@@ -314,6 +332,14 @@ function showJumpOnMap(id) {
     if (geo?.length > 1) M.map.fitBounds(L.latLngBounds(geo), { paddingTopLeft: [40, 120], paddingBottomRight: [40, e ? 230 : 60], maxZoom: 17 }); else M.map.setView(start, 15);
     if (e) openSheet(e.id);
   }, 120);
+}
+async function downloadTrack(id) {
+  const raw = await trackFile(id); if (!raw) return toast(t('Fichier de la trace introuvable'));
+  const j = S.jumps.find(x => x.id === id), name = raw.name || `flysight-${j?.date || 'trace'}.csv`;
+  const blob = new Blob([raw.text], { type: 'text/csv' });
+  if (S.dl) { try { await S.dl.save({ filename: name, data: blob }); return; } catch (e) { if (e?.code === 'declined') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function clearJumpOnMap() { if (M.jumpLayer) { M.map.removeLayer(M.jumpLayer); M.jumpLayer = null; } }
 function clearReach() { if (M.reach) { M.map.removeLayer(M.reach); M.reach = null; } $('#mapReach')?.remove(); }
