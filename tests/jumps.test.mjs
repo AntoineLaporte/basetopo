@@ -34,6 +34,30 @@ for (const [name, file] of [['FlySight 1', fs1], ['FlySight 2', fs2]]) {
     assert.ok(tr.pts.every((p, i) => !i || p[1] <= tr.pts[i - 1][1] + 0.5), 'toujours en descente');
   });
 }
+// Wingsuit simulée à 5 Hz : 10 s au bord, mise en vitesse 3 s (finesse < 1), vol plané 40 s (finesse 2), ouverture
+function wingsuit() {
+  const out = []; let h = 2000, n = 0, t = Date.UTC(2026, 9, 18, 9, 0, 0), v = 0, vn = 0;
+  const push = () => out.push(`${new Date(t).toISOString()},${(46 + n / 111320).toFixed(7)},6.5,${h.toFixed(2)},${vn.toFixed(2)},0,${v.toFixed(2)},1,1,0.3,0,1,3,12`);
+  const step = () => { h -= v * 0.2; n += vn * 0.2; t += 200; push(); };
+  for (let i = 0; i < 50; i++) { t += 200; push(); }
+  for (let i = 0; i < 15; i++) { v = Math.min(30, v + 6); vn = Math.min(20, vn + 1.2); step(); }   // plongée : finesse < 1
+  for (let i = 0; i < 200; i++) { v = Math.max(15, v - 1); vn = Math.min(30, vn + 1); step(); }    // arc : finesse 2
+  for (let i = 0; i < 10; i++) { v = Math.max(5, v - 3); vn = Math.max(8, vn * 0.6); step(); }   // ouverture
+  for (let i = 0; i < 100; i++) { v = 5; vn = 9; step(); }
+  for (let i = 0; i < 25; i++) { v = 0; vn = 0; t += 200; push(); }
+  return 'time,lat,lon,hMSL,velN,velE,velD,hAcc,vAcc,sAcc,heading,cAcc,gpsFix,numSV\n,(deg),(deg),(m),(m/s),(m/s),(m/s),(m),(m),(m/s),(deg),(deg),,\n' + out.join('\n');
+}
+test('wingsuit : exit, début de l\'arc et ouverture (logique WingsuitAnalyzer)', () => {
+  const tr = ctx.analyse(ctx.parse(wingsuit()));
+  const s = tr.stats;
+  assert.ok(s.arc > 2 && s.arc < 5, `début de l'arc ${s.arc} s`);
+  assert.ok(s.ff > 42 && s.ff < 45, `ouverture ${s.ff} s`);
+  assert.ok(s.gAvg > 1.5 && s.gMax >= 2, `finesse moyenne ${s.gAvg}, max ${s.gMax}`);
+  assert.ok(s.arcPt[1] < 0 && s.pullPt[1] < s.arcPt[1], 'points A et O sur la trajectoire');
+});
+test('BASE : pas d\'arc (finesse < 1 avant l\'ouverture)', () => {
+  assert.equal(ctx.analyse(ctx.parse(fs1())).stats.arc, null);
+});
 test('fichier qui n\'est pas une trace FlySight', () => {
   assert.throws(() => ctx.parse('bonjour\n1,2,3'), /illisible/);
 });

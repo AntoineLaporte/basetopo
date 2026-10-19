@@ -93,6 +93,12 @@ function makeChart(canvas, cfg) {
       if (s.fill === 'left' && first != null) { c.lineTo(X(xMin), ly); c.lineTo(X(xMin), fy); c.closePath(); c.globalAlpha = .22; c.fillStyle = col; c.fill(); c.globalAlpha = 1; }
       else if (s.fill && first != null) { c.lineTo(last, Y(yMin)); c.lineTo(first, Y(yMin)); c.closePath(); c.globalAlpha = .13; c.fillStyle = col; c.fill(); c.globalAlpha = 1; }
     }
+    for (const d of cfg.dots || []) {
+      const x = X(d.x), y = Y(Math.max(yMin, Math.min(yMax, d.y)));
+      c.fillStyle = cssVar(d.color); c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fill();
+      c.strokeStyle = cssVar('--surface'); c.lineWidth = 1.5; c.stroke();
+      if (d.label) { c.font = '700 12px ' + cssVar('--font'); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(d.label, x + 7, y); }
+    }
     for (const m of cfg.markers || []) {
       if (m.i == null || m.i < 0 || m.i >= n) continue;
       const x = Math.round(X(xs[m.i])) + .5; c.strokeStyle = cssVar(m.color); c.lineWidth = 2; c.beginPath(); c.moveTo(x, P.t - 6); c.lineTo(x, h - P.b); c.stroke();

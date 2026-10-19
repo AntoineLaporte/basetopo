@@ -135,6 +135,8 @@ const EN = {
   'Exemples : voile BASE finesse 2,5 et 5 m/s ; wingsuit finesse 2,5 et 15 m/s.': 'Examples: BASE canopy ratio 2.5 and 5 m/s; wingsuit ratio 2.5 and 15 m/s.',
   'Voir la zone sur la carte': 'Show the area on the map', 'Zone de plané : {r} m, finesse {f}': 'Glide area: {r} m, ratio {f}', 'vent {v} km/h {d}': 'wind {v} km/h {d}',
   '{n} saut noté': '{n} jump logged', '{n} sauts notés': '{n} jumps logged', 'sur {n} exit': 'on {n} exit', 'sur {n} exits': 'on {n} exits',
+  "Début de l'arc": 'Start of arc', "Finesse moyenne jusqu'à l'ouverture": 'Average glide ratio until opening', 'Finesse max': 'Max glide ratio',
+  "Points : A = début de l'arc, O = ouverture.": 'Points: A = start of arc, O = opening.',
   'Saut enregistré': 'Jump saved', 'Modifier le saut': 'Edit jump', 'Supprimer ce saut ?': 'Delete this jump?', 'Saut supprimé': 'Jump deleted', 'Carnet': 'Logbook',
   "La trace est lue sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement.": 'The track is read on your device: the exit closest to the starting point is picked automatically.',
   "Note tes sauts depuis la fiche d'un exit, ou importe une trace FlySight.": 'Log your jumps from an exit page, or import a FlySight track.',

@@ -16,34 +16,77 @@ function parseFlySight(text) {
     if (cols && /^\d{4}-\d\d-\d\d/.test(line)) rows.push(line.split(','));
   }
   if (!cols || rows.length < 10) throw new Error(t('Fichier FlySight illisible'));
-  const k = n => cols.indexOf(n), it = k('time'), ia = k('lat'), io = k('lon'), ih = k('hMSL'), iv = k('velD');
+  const k = n => cols.indexOf(n), it = k('time'), ia = k('lat'), io = k('lon'), ih = k('hMSL'), iv = k('velD'), iN = k('velN'), iE = k('velE');
   if ([it, ia, io, ih].some(i => i < 0)) throw new Error(t('Fichier FlySight illisible'));
-  const p = rows.map(r => ({ t: Date.parse(r[it]), a: +r[ia], o: +r[io], h: +r[ih], v: iv >= 0 ? +r[iv] : NaN }))
+  const num = (r, i) => i >= 0 ? +r[i] : NaN;
+  const p = rows.map(r => ({ t: Date.parse(r[it]), a: +r[ia], o: +r[io], h: +r[ih], v: num(r, iv), n: num(r, iN), e: num(r, iE) }))
     .filter(x => Number.isFinite(x.t) && Number.isFinite(x.a) && Number.isFinite(x.h) && Math.abs(x.a) <= 90);
-  // vitesse verticale (vers le bas, m/s) : celle du GPS, sinon dérivée de l'altitude
-  for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i].v)) { const q = p[Math.max(0, i - 1)], r = p[Math.min(p.length - 1, i + 1)]; p[i].v = r.t > q.t ? (q.h - r.h) / ((r.t - q.t) / 1000) : 0; }
+  // vitesses (m/s, vers le bas et nord/est) : celles du GPS, sinon dérivées des positions voisines
+  for (let i = 0; i < p.length; i++) {
+    const q = p[Math.max(0, i - 1)], r = p[Math.min(p.length - 1, i + 1)], dt = (r.t - q.t) / 1000;
+    if (!Number.isFinite(p[i].v)) p[i].v = dt > 0 ? (q.h - r.h) / dt : 0;
+    if (!Number.isFinite(p[i].n) || !Number.isFinite(p[i].e)) { p[i].n = dt > 0 ? (r.a - q.a) * 111320 / dt : 0; p[i].e = dt > 0 ? (r.o - q.o) * 111320 * Math.cos(q.a * Math.PI / 180) / dt : 0; }
+    p[i].sh = Math.hypot(p[i].n, p[i].e); p[i].st = Math.hypot(p[i].n, p[i].e, p[i].v);
+  }
   return p;
 }
-// Exit = début de la descente rapide ; ouverture = forte baisse de la vitesse verticale ; posé = vitesse quasi nulle
-function analyseTrack(p) {
-  let ex = p.findIndex((x, i) => x.v > 4 && p.slice(i, i + 15).some(y => y.v > 8 && y.t - x.t < 3000));
-  if (ex < 0) { let hi = 0; for (let i = 1; i < p.length; i++) if (p[i].h > p[hi].h) hi = i; ex = hi; }
-  ex = Math.max(0, ex - 2);
-  const e = p[ex];
-  let land = p.length - 1;
-  for (let i = ex + 10; i < p.length; i++) { const w = p.slice(i, i + 15); if (w.length >= 10 && w.every(x => Math.abs(x.v) < 1)) { land = i; break; } }
-  let vmax = 0, open = null;
-  for (let i = ex; i <= land; i++) {
-    if (p[i].v > vmax) vmax = p[i].v;
-    if (open == null && vmax > 15 && p[i].v < vmax * 0.6) open = i;
+// Détection reprise de WingsuitAnalyzer (util/FlightAnalyzer.kt), pour avoir les mêmes résultats sur un même fichier.
+// Exit : velD > 3 m/s sur 3 points et vitesse totale > 5 m/s, puis retour en arrière (25 points max)
+// jusqu'au dernier point calme (velD < 1 et vitesse horizontale < 2) ; l'exit est le point suivant.
+function detectExit(p) {
+  for (let i = 10; i < p.length - 3; i++) {
+    if (!(p[i].v > 3 && p[i + 1].v > 3 && p[i + 2].v > 3 && p[i].st > 5)) continue;
+    for (let k = i; k >= Math.max(0, i - 25); k--) if (p[k].v < 1 && p[k].sh < 2) return k + 1;
+    return i;
   }
-  const pts = [];
-  const step = Math.max(1, Math.ceil((land - ex + 1) / 400));
-  for (let i = ex; i <= land; i += step) pts.push([Math.round(dist({ lat: e.a, lon: e.o }, p[i]) * 10) / 10, Math.round((p[i].h - e.h) * 10) / 10]);
+  return null;
+}
+// Ouverture : à partir du pic de vitesse totale (et au moins 15 points après l'exit), vitesse 5 points plus loin
+// < 55 % de la vitesse courante, ou velD passée de plus de 10 m/s à moins de 6 m/s et de moitié en 10 points.
+function detectPull(p, ex) {
+  const f = p.slice(ex);
+  if (f.length < 20) return null;
+  let peak = 0; for (let i = 1; i < f.length; i++) if (f[i].st > f[peak].st) peak = i;
+  const start = Math.max(peak, 15);
+  for (let i = start; i < f.length - 5; i++) {
+    const cur = f[i].st, fut = f[Math.min(i + 5, f.length - 1)].st;
+    if (cur > 0 && fut / cur < 0.55) return ex + i;
+    if (i > start + 10) { const prev = f[i - 10].v, now = f[i].v; if (prev > 10 && now < 6 && now < prev * 0.5) return ex + i; }
+  }
+  return p.length - 1;
+}
+// Début de l'arc : premier moment entre exit et ouverture où la finesse (vitesse horizontale / velD, si velD > 0,5)
+// dépasse 1,0 pendant 5 points de suite (1 s à 5 Hz) : passage de la mise en vitesse au vol plané.
+const finesseAt = x => x.v > 0.5 ? x.sh / x.v : null;
+function detectStartArc(p, ex, pull) {
+  for (let i = ex; i + 4 <= pull; i++) {
+    let ok = true; for (let j = i; j < i + 5; j++) { const g = finesseAt(p[j]); if (!(g > 1)) { ok = false; break; } }
+    if (ok) return i;
+  }
+  return null;
+}
+function analyseTrack(p) {
+  let ex = detectExit(p);
+  if (ex == null) { let hi = 0; for (let i = 1; i < p.length; i++) if (p[i].h > p[hi].h) hi = i; ex = hi; }
+  const e = p[ex], pull = detectPull(p, ex), arc = pull != null ? detectStartArc(p, ex, pull) : null;
+  // posé (BASE Topo uniquement) : vitesse verticale quasi nulle pendant 2 s
+  let land = p.length - 1;
+  for (let i = Math.max(ex + 10, pull ?? 0); i < p.length; i++) { const w = p.slice(i, i + 15); if (w.length >= 10 && w.every(x => Math.abs(x.v) < 1)) { land = i; break; } }
+  const at = i => [Math.round(dist({ lat: e.a, lon: e.o }, p[i]) * 10) / 10, Math.round((p[i].h - e.h) * 10) / 10];
+  const pts = [], step = Math.max(1, Math.ceil((land - ex + 1) / 400));
+  for (let i = ex; i <= land; i += step) pts.push(at(i));
+  if (pts.length && (land - ex) % step) pts.push(at(land));
+  const sec = i => i == null ? null : Math.round((p[i].t - e.t) / 100) / 10;
+  let vmax = 0, g = [];
+  for (let i = ex; i <= (pull ?? land); i++) { if (p[i].v > vmax) vmax = p[i].v; const x = finesseAt(p[i]); if (x != null) g.push(x); }
   const last = pts[pts.length - 1];
   return {
     t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts,
-    stats: { ff: open != null ? Math.round((p[open].t - e.t) / 100) / 10 : null, vmax: Math.round(vmax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000) },
+    stats: {
+      ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
+      gAvg: g.length ? Math.round(g.reduce((s, x) => s + x, 0) / g.length * 100) / 100 : null, gMax: g.length ? Math.round(Math.max(...g) * 100) / 100 : null,
+      pullPt: pull != null ? at(pull) : null, arcPt: arc != null ? at(arc) : null,
+    },
   };
 }
 async function readTrack(file) { return analyseTrack(parseFlySight(await file.text())); }
@@ -128,11 +171,14 @@ function viewJump(id) {
     <h2>${t('Trace')}</h2>
     ${s ? `<div class="metrics">
         <div class="metric"><div class="v">${s.ff != null ? fr(s.ff, 1) : '–'}<small>s</small></div><div class="l">${t("Chute avant l'ouverture (env.)")}</div></div>
+        <div class="metric"><div class="v">${s.arc != null ? fr(s.arc, 1) : '–'}<small>s</small></div><div class="l">${t("Début de l'arc")}</div></div>
         <div class="metric"><div class="v">${fr(s.vmax)}<small>km/h</small></div><div class="l">${t('Vitesse verticale max')}</div></div>
+        <div class="metric"><div class="v">${s.gAvg != null ? fr(s.gAvg, 2) : '–'}</div><div class="l">${t("Finesse moyenne jusqu'à l'ouverture")}</div></div>
+        <div class="metric"><div class="v">${s.gMax != null ? fr(s.gMax, 2) : '–'}</div><div class="l">${t('Finesse max')}</div></div>
         <div class="metric"><div class="v">${fr(s.dist)}<small>m</small></div><div class="l">${t('Distance horizontale')}</div></div>
       </div>
       <div class="chart"><div class="title"><b>${t('Trajectoire et terrain')}</b><span>${t('{d} m de dénivelé en {t} s', { d: fr(s.drop), t: fr(s.dur) })}</span></div><canvas id="cJump"></canvas></div>
-      <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")}</p>`
+      <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")} ${t("Points : A = début de l'arc, O = ouverture.")}</p>`
     : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
     <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
 }
@@ -150,6 +196,7 @@ async function mountJump(id) {
   const c = makeChart(cv, {
     x, monotonic: false, noCursor: true, equal: true, xMin: Math.min(0, ...x), yMax: 0, xFmt: v => fr(v) + ' m',
     series: [...terr.map(pts => ({ ...laserSeries(pts), color: '--muted' })), glideSeries(depth), { x, y, color: '--c-alt', width: 2.5 }],
+    dots: [j.track.stats.arcPt && { x: j.track.stats.arcPt[0], y: j.track.stats.arcPt[1], color: '--c-alt', label: 'A' }, j.track.stats.pullPt && { x: j.track.stats.pullPt[0], y: j.track.stats.pullPt[1], color: '--red', label: 'O' }].filter(Boolean),
   });
   c.draw();
 }
