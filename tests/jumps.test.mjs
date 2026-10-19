@@ -59,6 +59,24 @@ test('wingsuit : exit, début de l\'arc et ouverture (logique WingsuitAnalyzer)'
 test('BASE : pas d\'arc (finesse < 1 avant l\'ouverture)', () => {
   assert.equal(ctx.analyse(ctx.parse(fs1())).stats.arc, null);
 });
+test('contrôles : traces BASE et wingsuit validées, sans avertissement GPS', () => {
+  for (const f of [fs1, fs2, wingsuit]) { const s = ctx.analyse(ctx.parse(f())).stats; assert.equal(s.valid, true); assert.equal(JSON.stringify([s.issues, s.warn]), '[[],[]]'); }
+});
+test('contrôles : points sans fix 3D écartés, trace trop courte non validée', () => {
+  const lines = fs1().split('\n');
+  // gpsFix = 2 sur la moitié des points : ils sont écartés
+  const half = lines.map((l, i) => i > 1 && i % 2 ? l.replace(/,3,12$/, ',2,12') : l).join('\n');
+  assert.ok(ctx.parse(half).length < ctx.parse(fs1()).length * 0.6);
+  // 40 points seulement : moins de 50, pas d'exit
+  const s = ctx.analyse(ctx.parse(lines.slice(0, 42).join('\n'))).stats;
+  assert.equal(s.valid, false); assert.ok(s.issues.includes('few') && s.issues.includes('noExit'));
+});
+test('contrôles : GPS imprécis, peu de satellites et trou dans la trace signalés', () => {
+  const lines = fs1().split('\n');
+  const bad = lines.map((l, i) => i > 2 ? l.replace(/,1,1,0\.3,0,1,3,12$/, ',25,1,0.3,0,1,3,5') : l).filter((l, i) => i < 70 || i > 80).join('\n');
+  const s = ctx.analyse(ctx.parse(bad)).stats;
+  assert.equal(s.warn.map(w => w.k).sort().join(), 'acc,gap,sv');
+});
 test('fichier qui n\'est pas une trace FlySight', () => {
   assert.throws(() => ctx.parse('bonjour\n1,2,3'), /illisible/);
 });

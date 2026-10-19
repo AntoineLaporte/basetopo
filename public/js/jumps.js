@@ -18,11 +18,13 @@ function parseFlySight(text) {
     if (cols && /^\d{4}-\d\d-\d\d/.test(line)) rows.push(line.split(','));
   }
   if (!cols || rows.length < 10) throw new Error(t('Fichier FlySight illisible'));
-  const k = n => cols.indexOf(n), it = k('time'), ia = k('lat'), io = k('lon'), ih = k('hMSL'), iv = k('velD'), iN = k('velN'), iE = k('velE');
+  const k = n => cols.indexOf(n), it = k('time'), ia = k('lat'), io = k('lon'), ih = k('hMSL'), iv = k('velD'), iN = k('velN'), iE = k('velE'), iF = k('gpsFix'), iH = k('hAcc'), iS = k('numSV');
   if ([it, ia, io, ih].some(i => i < 0)) throw new Error(t('Fichier FlySight illisible'));
   const num = (r, i) => i >= 0 ? +r[i] : NaN;
-  const p = rows.map(r => ({ t: Date.parse(r[it]), a: +r[ia], o: +r[io], h: +r[ih], v: num(r, iv), n: num(r, iN), e: num(r, iE) }))
-    .filter(x => Number.isFinite(x.t) && Number.isFinite(x.a) && Number.isFinite(x.h) && Math.abs(x.a) <= 90);
+  // comme WingsuitAnalyzer : les points sans position 3D (gpsFix < 3) sont écartés ; FlySight 2 n'a pas cette colonne
+  const p = rows.map(r => ({ t: Date.parse(r[it]), a: +r[ia], o: +r[io], h: +r[ih], v: num(r, iv), n: num(r, iN), e: num(r, iE), fix: iF >= 0 ? +r[iF] : 3, acc: num(r, iH), sv: num(r, iS) }))
+    .filter(x => Number.isFinite(x.t) && Number.isFinite(x.a) && Number.isFinite(x.h) && Math.abs(x.a) <= 90 && !(x.fix < 3));
+  if (p.length < 10) throw new Error(t('Fichier FlySight illisible'));
   // vitesses (m/s, vers le bas et nord/est) : celles du GPS, sinon dérivées des positions voisines
   for (let i = 0; i < p.length; i++) {
     const q = p[Math.max(0, i - 1)], r = p[Math.min(p.length - 1, i + 1)], dt = (r.t - q.t) / 1000;
@@ -68,9 +70,22 @@ function detectStartArc(p, ex, pull) {
   return null;
 }
 function analyseTrack(p) {
-  let ex = detectExit(p);
+  const exFound = detectExit(p);
+  let ex = exFound;
   if (ex == null) { let hi = 0; for (let i = 1; i < p.length; i++) if (p[i].h > p[hi].h) hi = i; ex = hi; }
   const e = p[ex], pull = detectPull(p, ex), arc = pull != null ? detectStartArc(p, ex, pull) : null;
+  // Validation (mêmes conditions que WingsuitAnalyzer.detectFlightPhase) ; sinon la trace est gardée mais « non validée »
+  const issues = [];
+  if (p.length < 50) issues.push('few');
+  if (exFound == null) issues.push('noExit');
+  if (pull == null) issues.push('noPull');
+  else if ((p[pull].t - e.t) / 1000 < 5) issues.push('short');
+  // Qualité GPS entre l'exit et l'ouverture (avertissements, sans invalider la trace)
+  const seg = p.slice(ex, (pull ?? p.length - 1) + 1), warn = [];
+  const accs = seg.map(x => x.acc).filter(Number.isFinite), svs = seg.map(x => x.sv).filter(Number.isFinite);
+  if (accs.length && accs.filter(a => a > 10).length > accs.length * 0.2) warn.push({ k: 'acc', v: Math.round(Math.max(...accs)) });
+  if (svs.length && Math.min(...svs) < 6) warn.push({ k: 'sv', v: Math.min(...svs) });
+  for (let i = ex + 1; i < ex + seg.length; i++) if (p[i].t - p[i - 1].t > 1000) { warn.push({ k: 'gap', v: Math.round((p[i].t - p[i - 1].t) / 100) / 10 }); break; }
   // posé (BASE Topo uniquement) : vitesse verticale quasi nulle pendant 2 s
   let land = p.length - 1;
   for (let i = Math.max(ex + 10, pull ?? 0); i < p.length; i++) { const w = p.slice(i, i + 15); if (w.length >= 10 && w.every(x => Math.abs(x.v) < 1)) { land = i; break; } }
@@ -88,6 +103,7 @@ function analyseTrack(p) {
       ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), smax: Math.round(smax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
       gAvg: g.length ? Math.round(g.reduce((s, x) => s + x, 0) / g.length * 100) / 100 : null, gMax: g.length ? Math.round(Math.max(...g) * 100) / 100 : null,
       pullPt: pull != null ? at(pull) : null, arcPt: arc != null ? at(arc) : null,
+      valid: !issues.length, issues, warn,
     },
   };
 }
@@ -123,7 +139,7 @@ const jumpRow = j => {
   const info = [j.type && t(j.type), j.gear].filter(Boolean).join(' · ');
   return `<button class="jump" data-act="nav" data-to="#/jump/${j.id}"><span class="n num">${new Date(j.date).getDate()}</span>
     <span><span class="loc">${esc(e?.n || j.exitName || t('Sans exit'))}</span><br><span class="meta">${esc(info)}</span></span>
-    <span class="fig">${j.track ? `${fr(j.track.stats.drop)} m<small>${t('trace')}</small>` : ''}</span></button>`;
+    <span class="fig">${j.track ? `${fr(j.track.stats.drop)} m<small>${j.track.stats.valid === false ? `<span style="color:var(--orange)">${t('non validée')}</span>` : t('trace')}</small>` : ''}</span></button>`;
 };
 
 // --- Fiche d'un exit : mes sauts ici ---
@@ -173,7 +189,7 @@ function viewJump(id) {
       ${j.wind ? `<dt>${t('Vent')}</dt><dd>${esc(j.wind)}</dd>` : ''}${j.note ? `<dt>${t('Note')}</dt><dd style="white-space:pre-wrap">${esc(j.note)}</dd>` : ''}
       ${!j.type && !j.gear && !j.wind && !j.note ? `<dt>${t('Note')}</dt><dd class="muted">–</dd>` : ''}</dl>
     <h2>${t('Trace')}</h2>
-    ${s ? `<div class="metrics">
+    ${s ? `${traceStatus(s)}<div class="metrics">
         <div class="metric"><div class="v">${s.ff != null ? fr(s.ff, 1) : '–'}<small>s</small></div><div class="l">${t("Chute avant l'ouverture (env.)")}</div></div>
         <div class="metric"><div class="v">${s.arc != null ? fr(s.arc, 1) : '–'}<small>s</small></div><div class="l">${t("Début de l'arc")}</div></div>
         <div class="metric"><div class="v">${s.smax != null ? fr(s.smax) : '–'}<small>km/h</small></div><div class="l">${t('Vitesse totale max')}</div></div>
@@ -185,6 +201,14 @@ function viewJump(id) {
       <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")} ${t("Points : A = début de l'arc, O = ouverture.")}</p>`
     : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
     <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
+}
+// Statut de la trace : validée ou non (raisons), et avertissements de qualité GPS
+const ISSUE_TXT = { few: 'Moins de 50 points GPS', noExit: "Exit non détecté : départ pris au point le plus haut", noPull: "Pas assez de points après l'exit pour trouver l'ouverture", short: "Moins de 5 s entre l'exit et l'ouverture" };
+function traceStatus(s) {
+  if (s.valid == null) return `<p class="small muted">${t("Trace importée avant les contrôles : retire-la et réimporte-la pour la vérifier.")}</p>`;
+  const w = (s.warn || []).map(x => x.k === 'acc' ? t('GPS imprécis pendant le vol (jusqu’à {v} m)', { v: x.v }) : x.k === 'sv' ? t('Peu de satellites (au plus bas {v})', { v: x.v }) : t('Trou de {v} s dans la trace', { v: fr(x.v, 1) }));
+  return `<div class="note ${s.valid ? 'ok' : ''}"><b>${t(s.valid ? 'Trace validée' : 'Trace non validée')}</b>
+    ${s.issues.length ? `<br>${s.issues.map(k => esc(t(ISSUE_TXT[k]))).join('<br>')}` : ''}${w.length ? `<br><span class="muted">${w.map(esc).join('<br>')}</span>` : ''}</div>`;
 }
 // Profils de terrain connus pour un exit : mon profil laser, tableaux laser du topo enregistré
 async function terrainsOf(exitId) {
