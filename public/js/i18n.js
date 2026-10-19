@@ -128,7 +128,7 @@ const EN = {
   'Trace FlySight (TRACK.CSV, facultatif)': 'FlySight track (TRACK.CSV, optional)', 'Sans exit': 'No exit', 'trace': 'track', 'Mes sauts ici': 'My jumps here',
   'Aucun saut noté sur cet exit.': 'No jump logged on this exit.', 'Noter un saut': 'Log a jump', 'Importer une trace FlySight': 'Import a FlySight track',
   'Saut ajouté sur {n}': 'Jump added on {n}', 'Saut ajouté, sans exit de la base à moins de 1,5 km': 'Jump added, no database exit within 1.5 km', 'Saut introuvable': 'Jump not found',
-  'Matériel': 'Gear', 'Vent': 'Wind', 'Trace': 'Track', 'Vitesse verticale max': 'Max vertical speed', 'Distance horizontale': 'Horizontal distance',
+  'Matériel': 'Gear', 'Vent': 'Wind', 'Trace': 'Track', 'Vitesse verticale max': 'Max vertical speed', 'Vitesse totale max': 'Max total speed', 'La sauvegarde contient le carnet, tes favoris, notes et photos.': 'The backup includes the logbook, your favourites, notes and photos.', 'Distance horizontale': 'Horizontal distance',
   'Trajectoire et terrain': 'Flight path and terrain', '{d} m de dénivelé en {t} s': '{d} m drop in {t} s', 'Pas de trace pour ce saut.': 'No track for this jump.',
   'Retirer la trace': 'Remove track', 'Supprimer ce saut': 'Delete this jump', 'Plané et zone atteignable': 'Glide and reachable area', 'Finesse': 'Glide ratio',
   'Vitesse de chute (m/s)': 'Sink rate (m/s)', 'Depuis {h} m : portée {r} m sans vent, {s} s de vol.': 'From {h} m: {r} m range without wind, {s} s of flight.',

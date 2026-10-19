@@ -67,7 +67,7 @@ function viewMine() {
   const tab = S.ui.mineTab || 'fav';
   const tabs = [['fav', 'Favoris'], ['todo', 'À faire'], ['done', 'Faits'], ['note', 'Notes'], ['user', 'Ajoutés'], ...(BETA ? [['jumps', 'Carnet']] : [])];
   const count = k => k === 'jumps' ? S.jumps.length : k === 'user' ? S.user.length : [...S.mine.values()].filter(m => k === 'note' ? m.note : m[k]).length;
-  const chips = `<h1>${t('Mes exits')}</h1><div class="chips">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>`;
+  const chips = `<h1>${t('Mes exits')}</h1><div class="chips wrap">${tabs.map(([k, l]) => `<button class="chip" data-act="mineTab" data-v="${k}" aria-pressed="${tab === k}">${t(l)} <span class="num">${count(k)}</span></button>`).join('')}</div>`;
   if (tab === 'jumps' && BETA) return chips + viewLog() + `<p class="small muted" style="margin-top:24px">${t('Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.')}</p>`;
   const list = tab === 'user' ? S.user : [...S.mine.values()].filter(m => tab === 'note' ? m.note : m[tab]).map(m => exitById(m.id)).filter(Boolean);
   const empty = { fav: 'Touche ★ sur un exit pour le retrouver ici.', todo: 'Marque les exits que tu veux sauter : ta liste de trip.', done: 'Les exits que tu as déjà sautés.', note: 'Les exits sur lesquels tu as écrit une note.', user: 'Appui long sur la carte pour ajouter un exit absent de la base.' };

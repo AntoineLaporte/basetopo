@@ -79,13 +79,13 @@ function analyseTrack(p) {
   for (let i = ex; i <= land; i += step) pts.push(at(i));
   if (pts.length && (land - ex) % step) pts.push(at(land));
   const sec = i => i == null ? null : Math.round((p[i].t - e.t) / 100) / 10;
-  let vmax = 0, g = [];
-  for (let i = ex; i <= (pull ?? land); i++) { if (p[i].v > vmax) vmax = p[i].v; const x = finesseAt(p[i]); if (x != null) g.push(x); }
+  let vmax = 0, smax = 0, g = [];
+  for (let i = ex; i <= (pull ?? land); i++) { if (p[i].v > vmax) vmax = p[i].v; if (p[i].st > smax) smax = p[i].st; const x = finesseAt(p[i]); if (x != null) g.push(x); }
   const last = pts[pts.length - 1];
   return {
     t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts,
     stats: {
-      ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
+      ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), smax: Math.round(smax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
       gAvg: g.length ? Math.round(g.reduce((s, x) => s + x, 0) / g.length * 100) / 100 : null, gMax: g.length ? Math.round(Math.max(...g) * 100) / 100 : null,
       pullPt: pull != null ? at(pull) : null, arcPt: arc != null ? at(arc) : null,
     },
@@ -140,8 +140,9 @@ function viewLog() {
   const js = [...S.jumps].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
   const exits = new Set(js.map(j => j.exitId || j.exitName)).size;
   let html = `<div class="counter"><span class="big num">${js.length}</span><span class="sub">${tn(js.length, '{n} saut noté', '{n} sauts notés')}<br>${tn(exits, 'sur {n} exit', 'sur {n} exits')}</span></div>
-    <div class="row wrap"><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="flysight">${t('Importer une trace FlySight')}</label></div>
-    <p class="small muted">${t("La trace est lue sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement.")}</p>`;
+    <div class="row wrap"><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="flysight">${t('Importer une trace FlySight')}</label>
+      <button class="btn" data-act="export">${t('Exporter une sauvegarde')}</button><label class="btn"><input type="file" class="vh" accept=".json,application/json" data-file="backup">${t('Restaurer une sauvegarde')}</label></div>
+    <p class="small muted">${t("La trace est lue sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement.")} ${t('La sauvegarde contient le carnet, tes favoris, notes et photos.')}</p>`;
   let month = '';
   for (const j of js) {
     const m = new Date(j.date).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
@@ -175,7 +176,7 @@ function viewJump(id) {
     ${s ? `<div class="metrics">
         <div class="metric"><div class="v">${s.ff != null ? fr(s.ff, 1) : '–'}<small>s</small></div><div class="l">${t("Chute avant l'ouverture (env.)")}</div></div>
         <div class="metric"><div class="v">${s.arc != null ? fr(s.arc, 1) : '–'}<small>s</small></div><div class="l">${t("Début de l'arc")}</div></div>
-        <div class="metric"><div class="v">${fr(s.vmax)}<small>km/h</small></div><div class="l">${t('Vitesse verticale max')}</div></div>
+        <div class="metric"><div class="v">${s.smax != null ? fr(s.smax) : '–'}<small>km/h</small></div><div class="l">${t('Vitesse totale max')}</div></div>
         <div class="metric"><div class="v">${s.gAvg != null ? fr(s.gAvg, 2) : '–'}</div><div class="l">${t("Finesse moyenne jusqu'à l'ouverture")}</div></div>
         <div class="metric"><div class="v">${s.gMax != null ? fr(s.gMax, 2) : '–'}</div><div class="l">${t('Finesse max')}</div></div>
         <div class="metric"><div class="v">${fr(s.dist)}<small>m</small></div><div class="l">${t('Distance horizontale')}</div></div>

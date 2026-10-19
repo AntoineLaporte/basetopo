@@ -52,6 +52,7 @@ test('wingsuit : exit, début de l\'arc et ouverture (logique WingsuitAnalyzer)'
   const s = tr.stats;
   assert.ok(s.arc > 2 && s.arc < 5, `début de l'arc ${s.arc} s`);
   assert.ok(s.ff > 42 && s.ff < 45, `ouverture ${s.ff} s`);
+  assert.ok(s.smax > s.vmax, 'vitesse totale > verticale');
   assert.ok(s.gAvg > 1.5 && s.gMax >= 2, `finesse moyenne ${s.gAvg}, max ${s.gMax}`);
   assert.ok(s.arcPt[1] < 0 && s.pullPt[1] < s.arcPt[1], 'points A et O sur la trajectoire');
 });
