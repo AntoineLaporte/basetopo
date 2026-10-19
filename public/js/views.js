@@ -187,10 +187,19 @@ async function restoreBackup(file) {
 }
 
 // ===== Actions =====
+function leaveJump() {
+  const to = S.ui.jumpFrom && S.ui.jumpFrom !== location.hash ? S.ui.jumpFrom : '#/mine';
+  if (to.startsWith('#/mine')) S.ui.mineTab = 'jumps';
+  go(to);
+}
 async function setLang(l) { S.settings.lang = l; await saveSettings(); applyLang(); refreshMarkers(); if (M.selected) openSheet(M.selected); render(); }
 const ACT = {
   nav: el => go(el.dataset.to),
-  back: () => { if (history.length > 1 && S.ui.navCount > 1) history.back(); else go('#/map'); },
+  back: () => {
+    // fiche d'un saut : retour à la page d'où on l'a ouverte (carnet ou fiche de l'exit), même sans historique
+    if (location.hash.startsWith('#/jump/')) return leaveJump();
+    if (history.length > 1 && S.ui.navCount > 1) history.back(); else go('#/map');
+  },
   focus: el => focusExit(el.dataset.id),
   weather: el => openWeather(el.dataset.id),
   locateMap: () => showMe(),
@@ -224,7 +233,7 @@ const ACT = {
   async jumpDropTrack(el) { const j = S.jumps.find(x => x.id === el.dataset.id); delete j.track; await saveJump(j); render(); },
   async jumpDel(el) {
     if (!await ask({ title: t('Supprimer ce saut ?'), ok: t('Supprimer'), danger: true })) return;
-    const id = el.dataset.id; await DB.del('jumps', id); S.jumps = S.jumps.filter(j => j.id !== id); toast(t('Saut supprimé')); ACT.back();
+    const id = el.dataset.id; await DB.del('jumps', id); S.jumps = S.jumps.filter(j => j.id !== id); toast(t('Saut supprimé')); leaveJump();
   },
   reach: el => showReach(el.dataset.id),
   reachClear: () => clearReach(),
@@ -275,6 +284,7 @@ function render() {
   $('#app').innerHTML = views[name](arg && decodeURIComponent(arg));
   if (name === 'exit') mountExit(decodeURIComponent(arg));
   if (name === 'jump') mountJump(decodeURIComponent(arg));
+  if (name === 'jump' && S.ui.lastRoute && !S.ui.lastRoute.startsWith('#/jump/')) S.ui.jumpFrom = S.ui.lastRoute;
   if (name === 'near' && !S.pos && !S.ui.nearErr && !S.ui.locating) { S.ui.locating = true; locate().catch(e => { S.ui.nearErr = e.message; }).finally(() => { S.ui.locating = false; if (location.hash.startsWith('#/near')) render(); }); }
   if (S.ui.lastRoute !== location.hash) { window.scrollTo(0, 0); S.ui.lastRoute = location.hash; }
 }
