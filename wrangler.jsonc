@@ -13,5 +13,15 @@
   "workers_dev": true,
   // Workers AI : traduction automatique des pages du wiki (modèle m2m100, offre gratuite suffisante)
   "ai": { "binding": "AI" },
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+  // Worker de test : npx wrangler deploy --env test -> basetopo-test.<compte>.workers.dev
+  // Ni domaine (les routes ne sont pas héritées), ni basetopo.app : le site public n'est jamais touché.
+  "env": {
+    "test": {
+      "name": "basetopo-test",
+      "workers_dev": true,
+      "routes": [],
+      "ai": { "binding": "AI" }
+    }
+  }
 }

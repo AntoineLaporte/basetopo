@@ -34,6 +34,14 @@ Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle res
 5. Domaine : `https://basetopo.app` (déclaré dans `wrangler.jsonc`). L'adresse `workers.dev` reste active.
    Les données perso (favoris, notes, photos) sont liées à l'adresse : pour changer d'adresse, exporter une sauvegarde puis la restaurer.
 
+## Test puis mise en ligne
+
+Deux Workers, construits depuis deux branches :
+- **test** : branche `main` → Worker `basetopo-test` (`npx wrangler deploy --env test`), adresse `basetopo-test.<compte>.workers.dev`.
+  Chaque modification arrive d'abord ici.
+- **public** : branche `production` → Worker `basetopo` (`npx wrangler deploy`), `basetopo.app`.
+  Mis à jour seulement après validation : on avance `production` jusqu'à la version de `main` testée.
+
 ## Publier une nouvelle version
 
 Change `VERSION` en haut de `public/sw.js`, sinon les téléphones garderont l'ancienne version plus longtemps.
