@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const src = f => fs.readFileSync(new URL(`../public/js/${f}`, import.meta.url), 'utf8');
 const ctx = { console, navigator: {}, document: {}, location: { hostname: 'localhost' } };
-vm.runInNewContext(src('core.js') + src('i18n.js') + src('jumps.js') + ';this.parse = parseFlySight; this.analyse = analyseTrack; this.S = S;', ctx);
+vm.runInNewContext(src('core.js') + src('i18n.js') + src('jumps.js') + ';this.parse = parseFlySight; this.analyse = analyseTrack; this.analyseText = analyseText; this.S = S;', ctx);
 
 // Saut simulé à 5 Hz : 10 s au bord, chute libre 8 s, ouverture, voile à 5 m/s jusqu'à 600 m sous l'exit, posé
 function simulate() {
@@ -77,6 +77,19 @@ test('contrôles : GPS imprécis, peu de satellites et trou dans la trace signal
   const bad = lines.map((l, i) => i > 2 ? l.replace(/,1,1,0\.3,0,1,3,12$/, ',25,1,0.3,0,1,3,5') : l).filter((l, i) => i < 70 || i > 80).join('\n');
   const s = ctx.analyse(ctx.parse(bad)).stats;
   assert.equal(s.warn.map(w => w.k).sort().join(), 'acc,gap,sv');
+});
+test('seule la partie saut du fichier est gardée, et elle se relit à l\'identique', () => {
+  for (const f of [fs1, fs2]) {
+    // 2 min de marche avant l'exit (points calmes) et 1 min après le posé
+    const lines = f().split('\n'), head = lines.filter(l => !/\d{4}-\d\d-\d\dT/.test(l)), data = lines.filter(l => /\d{4}-\d\d-\d\dT/.test(l));
+    const shift = (l, ms) => l.replace(/\d{4}-\d\d-\d\dT[^,]+/, d => new Date(Date.parse(d) + ms).toISOString());
+    const before = Array.from({ length: 600 }, (_, i) => shift(data[0], -(600 - i) * 200)), after = Array.from({ length: 300 }, (_, i) => shift(data[data.length - 1], (i + 1) * 200));
+    const full = [...head, ...before, ...data, ...after].join('\n');
+    const a = ctx.analyseText(full), b = ctx.analyseText(a.text);
+    assert.ok(a.text.length < full.length * 0.5, 'fichier nettement plus court');
+    assert.ok(a.text.startsWith(head[0]), 'en-têtes gardés');
+    assert.equal(JSON.stringify([b.tr.stats.ff, b.tr.stats.drop, b.tr.stats.valid]), JSON.stringify([a.tr.stats.ff, a.tr.stats.drop, a.tr.stats.valid]));
+  }
 });
 test('fichier qui n\'est pas une trace FlySight', () => {
   assert.throws(() => ctx.parse('bonjour\n1,2,3'), /illisible/);

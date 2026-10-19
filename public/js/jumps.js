@@ -100,6 +100,7 @@ function analyseTrack(p) {
   const last = pts[pts.length - 1];
   return {
     t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts, geo,
+    span: [e.t - JUMP_MARGIN_MS, p[land].t + JUMP_MARGIN_MS],
     stats: {
       ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), smax: Math.round(smax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
       gAvg: g.length ? Math.round(g.reduce((s, x) => s + x, 0) / g.length * 100) / 100 : null, gMax: g.length ? Math.round(Math.max(...g) * 100) / 100 : null,
@@ -110,9 +111,24 @@ function analyseTrack(p) {
   };
 }
 // Version de l'analyse : quand elle change, les traces dont le fichier est gardé sont réanalysées à l'ouverture
-const TRACK_V = 2;
-// Lit le fichier, l'analyse, et garde le fichier d'origine sur l'appareil (store « tracks ») pour le téléchargement
-async function readTrack(file) { const text = await file.text(); const tr = analyseTrack(parseFlySight(text)); tr.v = TRACK_V; return { tr, text, name: file.name }; }
+const TRACK_V = 3;
+// Partie gardée du fichier : 10 s avant l'exit (assez de points calmes pour retrouver l'exit à la relecture)
+// jusqu'à 10 s après le posé ; la montée, l'attente et la marche sont retirées.
+const JUMP_MARGIN_MS = 10000;
+function cropFlySight(text, [from, to]) {
+  return String(text).split(/\r?\n/).filter(line => {
+    const m = line.match(/^(?:\$GNSS,)?(\d{4}-\d\d-\d\dT[^,]+),/);
+    if (!m) return !!line;                       // en-têtes, unités, $FLYS, $COL, $DATA… : gardés
+    const t = Date.parse(m[1]);
+    return !Number.isFinite(t) || (t >= from && t <= to);
+  }).join('\n') + '\n';
+}
+// Lit le fichier, l'analyse, et garde sur l'appareil (store « tracks ») la partie saut du fichier, pour le téléchargement
+function analyseText(text) {
+  const tr = analyseTrack(parseFlySight(text)); tr.v = TRACK_V;
+  return { tr, text: tr.span ? cropFlySight(text, tr.span) : text };
+}
+async function readTrack(file) { const r = analyseText(await file.text()); return { ...r, name: file.name }; }
 async function attachTrack(j, file) {
   const { tr, text, name } = await readTrack(file);
   j.track = tr; await DB.put('tracks', { id: j.id, name, text });
@@ -257,7 +273,7 @@ async function mountJump(id) {
   const raw = await trackFile(id);
   if (raw) {
     // analyse plus ancienne que le code : on la refait depuis le fichier gardé
-    if (j.track.v !== TRACK_V) { try { j.track = { ...analyseTrack(parseFlySight(raw.text)), v: TRACK_V }; await saveJump(j); return render(); } catch { } }
+    if (j.track.v !== TRACK_V) { try { const r = analyseText(raw.text); j.track = r.tr; await DB.put('tracks', { ...raw, text: r.text }); await saveJump(j); return render(); } catch { } }
     const b = $('#jumpDl'); if (b) b.innerHTML = `<button class="btn" data-act="jumpDownload" data-id="${id}">${t('Télécharger le fichier')}</button>`;
   }
   const cv = $('#cJump'); if (!cv) return;
