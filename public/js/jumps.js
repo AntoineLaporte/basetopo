@@ -282,16 +282,16 @@ function showJumpOnMap(id) {
   if (!geo?.length) { if (e) return focusExit(e.id, 15); }
   go('#/map');
   setTimeout(() => {
-    clearReach(); M.map.invalidateSize();
+    clearJumpOnMap(); M.map.invalidateSize();
     const start = geo?.[0] || [j.track?.a ?? j.a, j.track?.o ?? j.o];
     const layers = [L.circleMarker(start, { radius: 7, color: '#fff', weight: 2, fillColor: '#69F0AE', fillOpacity: 1 })];
     if (geo?.length > 1) layers.unshift(L.polyline(geo, { color: '#FFAB40', weight: 4, opacity: .95 })), layers.push(L.circleMarker(geo[geo.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#FF5252', fillOpacity: 1 }));
-    M.reach = L.layerGroup(layers).addTo(M.map);
+    M.jumpLayer = L.layerGroup(layers).addTo(M.map);
+    // le tracé s'efface au premier toucher sur la carte (après le cadrage)
+    setTimeout(() => M.map.once('click', clearJumpOnMap), 400);
     if (geo?.length > 1) M.map.fitBounds(L.latLngBounds(geo), { paddingTopLeft: [40, 120], paddingBottomRight: [40, e ? 230 : 60], maxZoom: 17 }); else M.map.setView(start, 15);
-    const b = Object.assign(document.createElement('div'), { id: 'mapReach' });
-    b.innerHTML = `${esc(t('Saut du {d}', { d: fmtDate(j.date) }))}${geo?.length > 1 ? '' : ' · ' + esc(t('pas de trajectoire GPS'))} <button class="link" data-act="reachClear">${t('Effacer')}</button>`;
-    $('#mapWrap').append(b);
     if (e) openSheet(e.id);
   }, 120);
 }
+function clearJumpOnMap() { if (M.jumpLayer) { M.map.removeLayer(M.jumpLayer); M.jumpLayer = null; } }
 function clearReach() { if (M.reach) { M.map.removeLayer(M.reach); M.reach = null; } $('#mapReach')?.remove(); }
