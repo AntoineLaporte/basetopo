@@ -57,7 +57,7 @@ function drapeConeRays() {
 function startDrape(jumpId) {
   const j = S.jumps.find(x => x.id === jumpId); if (!topViewOk(j)) return;
   clearDrape(); clearJumpOnMap();
-  Object.assign(D, { j, F: drapeProfile(j.track), start: null, mode: 'line', dir: null, path: [], z0: null, z0User: false, res: null });
+  Object.assign(D, { j, F: drapeProfile(j.track), srcs: new Set(), start: null, mode: 'line', dir: null, path: [], z0: null, z0User: false, res: null });
   go('#/map');
   setTimeout(() => { M.map.invalidateSize(); M.pick = drapePick; drapePanel(); }, 120);
 }
@@ -78,13 +78,14 @@ async function drapeRun() {
   try {
     const z = await altsOf(miss.map(p => [p.lat, p.lng]));
     miss.forEach((p, i) => D.terr.set(key([p.lat, p.lng]), z[i]));
+    z.src.forEach(x => D.srcs.add(x));
   } catch { if (seq === D.seq) drapePanel(t('Relief indisponible (hors ligne ?)')); return; }
   if (seq !== D.seq) return;
   if (!D.z0User) D.z0 = D.terr.get(key([D.start.lat, D.start.lng]));
   const terr = placed.map(p => D.terr.get(key(p)));
   const alt = D.F.pts.map(p => D.z0 + p.dh), gap = alt.map((a, i) => terr[i] == null ? null : a - terr[i]);
   if (cone) cone.gap = cone.rays.map(ray => ray.map((p, i) => { const z = D.terr.get(key(p)); return z == null ? null : D.z0 + cone.pts[i].dh - z; }));
-  D.res = { placed, terr, alt, gap, cone, src: [...new Set(want.map(p => reliefSource(p.lat, p.lng)?.id === 'fr' ? 'IGN RGE ALTI' : 'Copernicus 90 m'))].join(', ') };
+  D.res = { placed, terr, alt, gap, cone, src: [...D.srcs].join(', ') };
   drapeDraw(placed, gap, cone); drapePanel(); drapeFit(cone ? [...placed, ...cone.rays[0], ...cone.rays[cone.rays.length - 1]] : placed);
 }
 // recadre seulement si le vol sort de la partie de carte visible au-dessus de la fiche
@@ -120,15 +121,51 @@ function drapeDraw(placed, gap, cone) {
     }
   }
   L1.push(L.circleMarker(D.start, { radius: 7, color: '#fff', weight: 2, fillColor: '#69F0AE', fillOpacity: 1, interactive: false }));
-  L1.push(L.circleMarker(placed[placed.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#FF5252', fillOpacity: 1, interactive: false }));
+  const end = placed[placed.length - 1];
+  if (D.mode === 'line') L1.push(drapeEndHandle(end));
+  else L1.push(L.circleMarker(end, { radius: 6, color: '#fff', weight: 2, fillColor: '#FF5252', fillOpacity: 1, interactive: false }));
   D.layer = L.layerGroup(L1).addTo(M.map);
+}
+// Point final de la ligne droite : appui long dessus, puis glisser ; il tourne autour de l'exit (distance fixe)
+// et la nouvelle direction est calculée au relâchement.
+function drapeEndHandle(end) {
+  const mk = L.marker(end, { icon: L.divIcon({ className: 'drape-end', html: '<i></i>', iconSize: [26, 26] }), keyboard: false });
+  mk.on('add', () => {
+    const el = mk.getElement(); let timer = null, drag = null, down = null;
+    // l'appui sur le point ne fait ni défiler la carte ni toucher la carte
+    L.DomEvent.on(el, 'mousedown touchstart dblclick click contextmenu', L.DomEvent.stopPropagation);
+    L.DomEvent.on(el, 'contextmenu', L.DomEvent.preventDefault);
+    const at = ev => M.map.mouseEventToLatLng(ev);
+    const onCircle = ll => { const b = bearingLL(D.start, ll) * Math.PI / 180; return L.latLng(enToLL(D.start, D.F.total * Math.sin(b), D.F.total * Math.cos(b))); };
+    el.addEventListener('pointerdown', ev => {
+      ev.stopPropagation(); down = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
+      try { el.setPointerCapture(ev.pointerId); } catch {}
+      timer = setTimeout(() => {
+        timer = null; M.map.dragging.disable(); el.classList.add('on'); navigator.vibrate?.(15);
+        drag = L.polyline([D.start, end], { color: '#fff', weight: 3, dashArray: '6 6', interactive: false }).addTo(M.map);
+      }, 350);
+    });
+    el.addEventListener('pointermove', ev => {
+      if (timer && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 10) { clearTimeout(timer); timer = null; }
+      if (!drag) return;
+      const ll = onCircle(at(ev)); mk.setLatLng(ll); drag.setLatLngs([D.start, ll]);
+    });
+    const up = ev => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!drag) return;
+      const ll = onCircle(at(ev)); M.map.removeLayer(drag); drag = null; el.classList.remove('on');
+      M.map.dragging.enable(); D.dir = ll; drapeRun();
+    };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  });
+  return mk;
 }
 function drapePanel(msg) {
   const j = D.j, e = exitById(j.exitId), r = D.res;
   let body;
   if (!D.start) body = `<p style="margin:6px 0 0">${t("Touche le point d'exit sur la carte (ou un exit).")}</p>`;
   else {
-    const hint = D.mode === 'line' ? t('Touche la carte pour orienter le vol.') : t('Touche la carte pour ajouter un point à la ligne de vol.');
+    const hint = D.mode === 'line' ? t('Touche la carte pour orienter le vol, ou appui long sur le point rouge puis glisse.') : t('Touche la carte pour ajouter un point à la ligne de vol.');
     body = `<div class="chips" style="margin-top:8px">
         <button class="chip" data-act="drapeMode" data-v="line" aria-pressed="${D.mode === 'line'}">${t('Ligne droite')}</button>
         <button class="chip" data-act="drapeMode" data-v="path" aria-pressed="${D.mode === 'path'}">${t('Tracé point par point')}</button>
@@ -153,7 +190,7 @@ function drapePanel(msg) {
   }
 }
 function clearDrape() {
-  M.pick = null; D.seq++;
+  M.pick = null; D.seq++; M.map?.dragging.enable();
   if (D.layer) { M.map.removeLayer(D.layer); D.layer = null; }
 }
 const drapeActs = {

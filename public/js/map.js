@@ -79,30 +79,58 @@ function closeSheet() {
 
 // Fiche d'un point quelconque : coordonnées, altitude, ajout comme exit
 const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = (a - d - m / 60) * 3600; return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${t(v < 0 ? n : p)}`; };
-// Altitudes du terrain pour une liste de [lat, lon] : RGE ALTI de l'IGN (maille 1 à 5 m) quand tout le lot est en France,
-// sinon ou en secours Copernicus 90 m via Open-Meteo. Lots de 100 points.
+// Altitudes du terrain pour une liste de [lat, lon]. Sources, de la plus précise à la plus grossière :
+// - France : RGE ALTI de l'IGN (maille 1 à 5 m), par lots de 100 points ;
+// - ailleurs : tuiles d'altitude Terrarium (Mapzen, AWS open data : EU-DEM 25 m en Europe, Kartverket 10 m en Norvège,
+//   SRTM 30 m ailleurs), lues pixel par pixel dans le navigateur, sans limite de nombre de points ;
+// - en secours : Copernicus 90 m via Open-Meteo (limité à quelques centaines de points par minute).
+// Le tableau rendu porte en plus `src` : les sources utilisées.
+const DEM_Z = 13, demTiles = new Map();
+function demTile(x, y) {
+  const k = x + '/' + y;
+  if (!demTiles.has(k)) demTiles.set(k, (async () => {
+    const r = await fetch(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${DEM_Z}/${x}/${y}.png`);
+    if (!r.ok) throw new Error('dem');
+    const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    return g.getImageData(0, 0, 256, 256).data;
+  })().catch(e => { demTiles.delete(k); throw e; }));
+  return demTiles.get(k);
+}
+async function demAlt(lat, lon) {
+  const n = 2 ** DEM_Z * 256, sn = Math.sin(lat * Math.PI / 180);
+  const fx = (lon + 180) / 360 * n - .5, fy = (.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * n - .5;
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), dx = fx - x0, dy = fy - y0;
+  const px = async (X, Y) => { const d = await demTile(Math.floor(X / 256), Math.floor(Y / 256)), i = ((Y & 255) * 256 + (X & 255)) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
+  const [a, b, c, d] = await Promise.all([px(x0, y0), px(x0 + 1, y0), px(x0, y0 + 1), px(x0 + 1, y0 + 1)]);
+  return (a * (1 - dx) + b * dx) * (1 - dy) + (c * (1 - dx) + d * dx) * dy;
+}
 async function altsOf(list) {
-  const out = [];
+  const out = [], src = new Set();
   for (let i = 0; i < list.length; i += 100) {
     const b = list.slice(i, i + 100).map(([a, o]) => [+a.toFixed(6), +o.toFixed(6)]);
     let z = null;
     if (b.every(([a, o]) => reliefSource(a, o)?.id === 'fr')) try {
       const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${b.map(p => p[1]).join('|')}&lat=${b.map(p => p[0]).join('|')}&resource=ign_rgealti_world&zonly=true`);
       const v = r.ok && (await r.json()).elevations?.map(x => typeof x === 'object' ? x?.z : x);
-      if (v?.length === b.length && v.every(x => Number.isFinite(x) && x > -1000)) z = v;
+      if (v?.length === b.length && v.every(x => Number.isFinite(x) && x > -1000)) { z = v; src.add('IGN RGE ALTI'); }
     } catch {}
+    if (!z) try { z = await Promise.all(b.map(([a, o]) => demAlt(a, o))); src.add('Terrarium ~30 m'); } catch { z = null; }
     if (!z) {
       const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${b.map(p => p[0]).join(',')}&longitude=${b.map(p => p[1]).join(',')}`);
       z = r.ok && (await r.json()).elevation;
       if (!z || z.length !== b.length) throw new Error('alt');
+      src.add('Copernicus 90 m');
     }
     out.push(...z.map(v => Number.isFinite(v) ? v : null));
   }
+  out.src = [...src];
   return out;
 }
 async function pointAlt(lat, lon) {
-  const [z] = await altsOf([[lat, lon]]); if (z == null) throw new Error('alt');
-  return { z: Math.round(z), src: reliefSource(lat, lon)?.id === 'fr' ? 'IGN RGE ALTI' : 'Copernicus 90 m' };
+  const z = await altsOf([[lat, lon]]); if (z[0] == null) throw new Error('alt');
+  return { z: Math.round(z[0]), src: z.src.join(', ') };
 }
 function openPointSheet(lat, lon) {
   closeSheet();
