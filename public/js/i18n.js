@@ -60,7 +60,7 @@ const EN = {
   // Mes exits
   'Notes': 'Notes', 'Ajoutés': 'Added', 'Touche ★ sur un exit pour le retrouver ici.': 'Tap ★ on an exit to find it here.',
   'Marque les exits que tu veux sauter : ta liste de trip.': 'Mark the exits you want to jump: your trip list.', 'Les exits que tu as déjà sautés.': 'The exits you have already jumped.',
-  'Les exits sur lesquels tu as écrit une note.': 'The exits you wrote a note about.', 'Appui long sur la carte pour ajouter un exit absent de la base.': 'Long-press the map to add an exit missing from the database.',
+  'Les exits sur lesquels tu as écrit une note.': 'The exits you wrote a note about.', 'Touche la carte puis « Ajouter comme exit » pour ajouter un exit absent de la base.': 'Tap the map, then « Add as exit », to add an exit missing from the database.',
   'Tout ce qui est ici reste sur ton appareil. Pense à exporter une sauvegarde dans Réglages.': 'Everything here stays on your device. Remember to export a backup in Settings.',
   // Fiche
   'Exit introuvable': 'Exit not found', "Il a peut-être été renommé ou retiré de la carte d'origine.": 'It may have been renamed or removed from the source map.',

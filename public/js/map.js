@@ -31,7 +31,7 @@ function initMap() {
   M.map.on('moveend', () => { const c = M.map.getCenter(); S.settings.view = { lat: +c.lat.toFixed(4), lon: +c.lng.toFixed(4), z: M.map.getZoom() }; clearTimeout(M.saveT); M.saveT = setTimeout(saveSettings, 800); });
   // toucher la carte : ferme la fiche ouverte, sinon montre le point touché
   M.map.on('click', e => { if (!$('#sheet').hidden) closeSheet(); else openPointSheet(e.latlng.lat, e.latlng.lng); });
-  M.map.on('contextmenu', e => addExitAt(e.latlng.lat, e.latlng.lng));
+  M.map.on('contextmenu', e => openPointSheet(e.latlng.lat, e.latlng.lng));
 }
 function setLayer(k) {
   const l = LAYERS[k] || LAYERS.plan;
