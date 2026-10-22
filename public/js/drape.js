@@ -1,10 +1,11 @@
 // ===== Plaquer un vol du carnet sur la carte =====
 // Le profil du vol (distance parcourue, hauteur perdue depuis l'exit) est posé depuis un autre point d'exit,
-// soit avec la forme réelle du vol (tournée vers un point touché), soit le long d'une ligne tracée point par point.
-// Chaque morceau est coloré selon la marge entre le vol et le relief (modèle de terrain).
+// soit en ligne droite vers un point touché (avec un cône d'écart autour de la ligne), soit le long d'une ligne
+// tracée point par point. Chaque morceau est coloré selon la marge entre le vol et le relief (modèle de terrain).
 const DRAPE_COL = { below: '#FF1744', close: '#FF9100', ok: '#00C853' };
 const DRAPE_MARGIN = 50; // m : en dessous, la marge est jugée faible
-const D = { j: null, F: null, start: null, mode: 'shape', dir: null, path: [], z0: null, z0User: false, terr: new Map(), res: null, layer: null, seq: 0 };
+const DRAPE_CONES = [0, 10, 20, 30]; // demi-angle du cône, en degrés
+const D = { j: null, F: null, start: null, mode: 'line', cone: 20, dir: null, path: [], z0: null, z0User: false, terr: new Map(), res: null, layer: null, seq: 0 };
 
 // Profil du vol de l'exit à l'ouverture, rééchantillonné (≤ 150 points) : s = distance parcourue, dh, e/n = décalage en m
 function drapeProfile(tr) {
@@ -27,27 +28,36 @@ const enToLL = (o, e, n) => [o.lat + n / 111320, o.lng + e / (111320 * Math.cos(
 const llToEN = (o, p) => [(p.lng - o.lng) * 111320 * Math.cos(o.lat * Math.PI / 180), (p.lat - o.lat) * 111320];
 function bearingLL(a, b) { const [e, n] = llToEN(a, b); return (Math.atan2(e, n) * 180 / Math.PI + 360) % 360; }
 
-// Position de chaque point du profil sur la carte
-function drapePlace() {
+// Position de chaque point du profil sur la carte ; en ligne droite, `off` tourne la ligne de ce nombre de degrés
+function drapePlace(off = 0, pts = D.F.pts) {
   const o = D.start, F = D.F;
   if (D.mode === 'path' && D.path.length) {
     const v = [[0, 0], ...D.path.map(p => llToEN(o, p))], seg = [];
     for (let i = 1; i < v.length; i++) seg.push({ a: v[i - 1], b: v[i], l: Math.hypot(v[i][0] - v[i - 1][0], v[i][1] - v[i - 1][1]) });
-    return F.pts.map(p => {
+    return pts.map(p => {
       let s = p.s, i = 0;
       while (i < seg.length - 1 && s > seg[i].l) s -= seg[i++].l;
       const g = seg[i], f = g.l ? s / g.l : 0; // au-delà du dernier point, la ligne continue tout droit
       return enToLL(o, g.a[0] + (g.b[0] - g.a[0]) * f, g.a[1] + (g.b[1] - g.a[1]) * f);
     });
   }
-  const r = (D.dir ? bearingLL(o, D.dir) - F.axis : 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-  return F.pts.map(p => enToLL(o, p.e * c + p.n * s, p.n * c - p.e * s));
+  // ligne droite : chaque point à sa distance parcourue depuis l'exit, dans la direction choisie (par défaut celle du vol)
+  const b = ((D.dir ? bearingLL(o, D.dir) : F.axis) + off) * Math.PI / 180, se = Math.sin(b), cn = Math.cos(b);
+  return pts.map(p => enToLL(o, p.s * se, p.s * cn));
+}
+// Cône : rayons de -cone à +cone autour de la ligne droite, sur un profil allégé (≤ 40 points)
+function drapeConeRays() {
+  if (D.mode !== 'line' || !D.cone) return null;
+  const P = D.F.pts, k = Math.max(1, Math.ceil(P.length / 40)), pts = P.filter((_, i) => i % k === 0 || i === P.length - 1);
+  const rays = [];
+  for (let a = -D.cone; a <= D.cone + 1e-9; a += D.cone / 4) rays.push(drapePlace(a, pts));
+  return { pts, rays };
 }
 
 function startDrape(jumpId) {
   const j = S.jumps.find(x => x.id === jumpId); if (!topViewOk(j)) return;
   clearDrape(); clearJumpOnMap();
-  Object.assign(D, { j, F: drapeProfile(j.track), start: null, mode: 'shape', dir: null, path: [], z0: null, z0User: false, res: null });
+  Object.assign(D, { j, F: drapeProfile(j.track), start: null, mode: 'line', dir: null, path: [], z0: null, z0User: false, res: null });
   go('#/map');
   setTimeout(() => { M.map.invalidateSize(); M.pick = drapePick; drapePanel(); }, 120);
 }
@@ -55,14 +65,15 @@ function drapePick(ll) {
   if (!D.start) {
     D.start = ll; D.z0 = null; D.z0User = false;
   }
-  else if (D.mode === 'shape') D.dir = ll;
+  else if (D.mode === 'line') D.dir = ll;
   else D.path.push(ll);
   drapeRun();
 }
 async function drapeRun() {
-  const seq = ++D.seq, placed = drapePlace();
+  const seq = ++D.seq, placed = drapePlace(), cone = drapeConeRays();
   drapeDraw(placed, null); drapePanel(t('Calcul du relief…'));
-  const key = p => p[0].toFixed(5) + ',' + p[1].toFixed(5), want = [D.start, ...placed.map(p => ({ lat: p[0], lng: p[1] }))];
+  const key = p => p[0].toFixed(5) + ',' + p[1].toFixed(5), toLL = p => ({ lat: p[0], lng: p[1] });
+  const want = [D.start, ...placed.map(toLL), ...(cone ? cone.rays.flat().map(toLL) : [])];
   const miss = want.filter(p => !D.terr.has(key([p.lat, p.lng])));
   try {
     const z = await altsOf(miss.map(p => [p.lat, p.lng]));
@@ -72,8 +83,9 @@ async function drapeRun() {
   if (!D.z0User) D.z0 = D.terr.get(key([D.start.lat, D.start.lng]));
   const terr = placed.map(p => D.terr.get(key(p)));
   const alt = D.F.pts.map(p => D.z0 + p.dh), gap = alt.map((a, i) => terr[i] == null ? null : a - terr[i]);
-  D.res = { placed, terr, alt, gap, src: [...new Set(want.map(p => reliefSource(p.lat, p.lng)?.id === 'fr' ? 'IGN RGE ALTI' : 'Copernicus 90 m'))].join(', ') };
-  drapeDraw(placed, gap); drapePanel(); drapeFit(placed);
+  if (cone) cone.gap = cone.rays.map(ray => ray.map((p, i) => { const z = D.terr.get(key(p)); return z == null ? null : D.z0 + cone.pts[i].dh - z; }));
+  D.res = { placed, terr, alt, gap, cone, src: [...new Set(want.map(p => reliefSource(p.lat, p.lng)?.id === 'fr' ? 'IGN RGE ALTI' : 'Copernicus 90 m'))].join(', ') };
+  drapeDraw(placed, gap, cone); drapePanel(); drapeFit(cone ? [...placed, ...cone.rays[0], ...cone.rays[cone.rays.length - 1]] : placed);
 }
 // recadre seulement si le vol sort de la partie de carte visible au-dessus de la fiche
 function drapeFit(placed) {
@@ -83,15 +95,21 @@ function drapeFit(placed) {
   if (!vis.contains(b)) M.map.fitBounds(b, { paddingTopLeft: [30, top + 10], paddingBottomRight: [30, sh + 20], maxZoom: 16, animate: false });
 }
 const gapCls = g => g == null ? 'ok' : g < 0 ? 'below' : g < DRAPE_MARGIN ? 'close' : 'ok';
-function drapeDraw(placed, gap) {
+function drapeDraw(placed, gap, cone) {
   if (D.layer) M.map.removeLayer(D.layer);
   const L1 = [];
+  // cône projeté : une case par intervalle entre deux rayons et deux distances, couleur de sa plus petite marge
+  if (cone) for (let r = 1; r < cone.rays.length; r++) for (let i = 1; i < cone.pts.length; i++) {
+    const g = [cone.gap[r - 1][i - 1], cone.gap[r - 1][i], cone.gap[r][i], cone.gap[r][i - 1]].map(v => v ?? Infinity);
+    L1.push(L.polygon([cone.rays[r - 1][i - 1], cone.rays[r - 1][i], cone.rays[r][i], cone.rays[r][i - 1]],
+      { stroke: false, fillColor: DRAPE_COL[gapCls(Math.min(...g))], fillOpacity: .38, interactive: false }));
+  }
   if (D.mode === 'path' && D.path.length) {
     const line = [D.start, ...D.path];
     L1.push(L.polyline(line, { color: '#fff', weight: 2, dashArray: '4 6', interactive: false }));
     D.path.forEach(p => L1.push(L.circleMarker(p, { radius: 5, color: '#263238', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false })));
   }
-  if (D.mode === 'shape' && D.dir) L1.push(L.circleMarker(D.dir, { radius: 5, color: '#263238', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }));
+  if (D.mode === 'line' && D.dir) L1.push(L.circleMarker(D.dir, { radius: 5, color: '#263238', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }));
   L1.push(L.polyline(placed, { color: '#fff', weight: 8, opacity: .85, interactive: false }));
   // morceaux de même couleur réunis en une seule ligne ; la couleur d'un morceau est celle de sa plus petite marge
   const cls = i => gap ? gapCls(Math.min(gap[i - 1] ?? Infinity, gap[i] ?? Infinity)) : null;
@@ -110,21 +128,16 @@ function drapePanel(msg) {
   let body;
   if (!D.start) body = `<p style="margin:6px 0 0">${t("Touche le point d'exit sur la carte (ou un exit).")}</p>`;
   else {
-    let sum = msg ? `<span class="muted">${esc(msg)}</span>` : '';
-    if (r && !msg) {
-      let mi = -1; r.gap.forEach((g, i) => { if (g != null && i > 0 && (mi < 0 || g < r.gap[mi])) mi = i; });
-      let below = 0; for (let i = 1; i < r.gap.length; i++) if (r.gap[i] < 0) below += D.F.pts[i].s - D.F.pts[i - 1].s;
-      if (mi >= 0) sum = `<b class="${r.gap[mi] < 0 ? 'wx-err' : r.gap[mi] < DRAPE_MARGIN ? 'wx-warn' : 'wx-ok'}">${t('Marge mini {m} m', { m: fr(Math.round(r.gap[mi])) })}</b> ${t("à {d} m de l'exit", { d: fr(Math.round(D.F.pts[mi].s)) })}${below ? ` · <b class="wx-err">${t('sous le relief sur {d} m', { d: fr(Math.round(below)) })}</b>` : ''}`;
-    }
-    const hint = D.mode === 'shape' ? t('Touche la carte pour orienter le vol.') : t('Touche la carte pour ajouter un point à la ligne de vol.');
+    const hint = D.mode === 'line' ? t('Touche la carte pour orienter le vol.') : t('Touche la carte pour ajouter un point à la ligne de vol.');
     body = `<div class="chips" style="margin-top:8px">
-        <button class="chip" data-act="drapeMode" data-v="shape" aria-pressed="${D.mode === 'shape'}">${t('Forme du vol')}</button>
+        <button class="chip" data-act="drapeMode" data-v="line" aria-pressed="${D.mode === 'line'}">${t('Ligne droite')}</button>
         <button class="chip" data-act="drapeMode" data-v="path" aria-pressed="${D.mode === 'path'}">${t('Tracé point par point')}</button>
         ${D.mode === 'path' && D.path.length ? `<button class="chip" data-act="drapeUndo">↶ ${t('Annuler le point')}</button>` : ''}
         <button class="chip" data-act="drapeRestart">${t("Changer l'exit")}</button></div>
+      ${D.mode === 'line' ? `<div class="chips"><span class="small muted" style="align-self:center">${t('Cône')}</span>${DRAPE_CONES.map(c => `<button class="chip" data-act="drapeCone" data-v="${c}" aria-pressed="${D.cone === c}">${c ? '±' + c + '°' : t('aucun')}</button>`).join('')}</div>` : ''}
       <div class="small muted">${hint}</div>
       <div class="row" style="margin-top:6px;gap:8px;align-items:center"><label class="small" style="white-space:nowrap">${t('Exit à')} <input type="number" data-drape="z0" value="${D.z0 != null ? Math.round(D.z0) : ''}" style="width:84px;padding:4px 8px"> m</label>
-        <div class="small" style="flex:1;min-width:0">${sum}</div></div>
+        ${msg ? `<div class="small muted" style="flex:1;min-width:0">${esc(msg)}</div>` : ''}</div>
       ${r && !msg ? `<canvas id="cDrape" style="width:100%;height:96px;margin-top:4px"></canvas>
       <div class="small muted"><span style="color:${DRAPE_COL.ok}">■</span> &gt; ${DRAPE_MARGIN} m <span style="color:${DRAPE_COL.close}">■</span> 0–${DRAPE_MARGIN} m <span style="color:${DRAPE_COL.below}">■</span> ${t('sous le relief')} · ${t('relief {src}', { src: r.src })}</div>` : ''}`;
   }
@@ -146,6 +159,7 @@ function clearDrape() {
 const drapeActs = {
   drape: el => startDrape(el.dataset.id),
   drapeMode: el => { D.mode = el.dataset.v; drapeRun(); },
+  drapeCone: el => { D.cone = +el.dataset.v; drapeRun(); },
   drapeUndo: () => { D.path.pop(); drapeRun(); },
   drapeRestart: () => { Object.assign(D, { start: null, dir: null, path: [], res: null, z0User: false }); if (D.layer) { M.map.removeLayer(D.layer); D.layer = null; } drapePanel(); },
   drapeClose: () => { clearDrape(); closeSheet(); },
