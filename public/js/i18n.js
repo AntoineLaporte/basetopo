@@ -103,7 +103,7 @@ const EN = {
   'Mise à jour impossible pour le moment': 'Update not possible right now', "La localisation n'est pas disponible sur cet appareil.": 'Location is not available on this device.',
   'Position indisponible : autorise la localisation pour BASE Topo.': 'Position unavailable: allow location access for BASE Topo.',
   // Carte
-  '{n} exits filtrés': '{n} filtered exits', 'Effacer': 'Clear', 'Ajouter un exit ici': 'Add an exit here', '{p}. Il restera sur ton appareil et dans tes sauvegardes.': '{p}. It will stay on your device and in your backups.',
+  '{n} exits filtrés': '{n} filtered exits', 'Effacer': 'Clear', 'Ajouter un exit ici': 'Add an exit here', 'Altitude…': 'Elevation…', 'Ajouter comme exit': 'Add as exit', 'Copier': 'Copy', 'Altitude {src}': 'Elevation {src}', 'Altitude inconnue (hors ligne ?)': 'Elevation unknown (offline?)', 'altitude {z} m': 'elevation {z} m', '{p}. Il restera sur ton appareil et dans tes sauvegardes.': '{p}. It will stay on your device and in your backups.',
   'Ajouter': 'Add', 'Hauteur en mètres (facultatif)': 'Height in metres (optional)', 'Type (facultatif)': 'Type (optional)', 'Exit ajouté': 'Exit added', 'Aucun exit trouvé': 'No exit found',
   // Photos, laser, topo
   'Photos': 'Photos', 'Ajouter des photos': 'Add photos', 'Photo': 'Photo', '{n} photo ajoutée': '{n} photo added', '{n} photos ajoutées': '{n} photos added', 'Fermer': 'Close',

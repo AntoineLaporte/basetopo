@@ -200,6 +200,9 @@ const ACT = {
     if (history.length > 1 && S.ui.navCount > 1) history.back(); else go('#/map');
   },
   focus: el => focusExit(el.dataset.id),
+  closeSheet: () => closeSheet(),
+  addHere: el => { const { lat, lon, z } = el.dataset; addExitAt(+lat, +lon, z ? +z : undefined); },
+  async copyPt(el) { const v = `${el.dataset.lat}, ${el.dataset.lon}`; try { await navigator.clipboard.writeText(v); toast(t('Coordonnées copiées')); } catch { toast(v); } },
   weather: el => openWeather(el.dataset.id),
   locateMap: () => showMe(),
   layer: el => { setLayer(el.dataset.v); if (location.hash.startsWith('#/settings')) render(); },

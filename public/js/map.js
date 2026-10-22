@@ -29,7 +29,8 @@ function initMap() {
   M.map.addLayer(M.cluster);
   refreshMarkers();
   M.map.on('moveend', () => { const c = M.map.getCenter(); S.settings.view = { lat: +c.lat.toFixed(4), lon: +c.lng.toFixed(4), z: M.map.getZoom() }; clearTimeout(M.saveT); M.saveT = setTimeout(saveSettings, 800); });
-  M.map.on('click', () => closeSheet());
+  // toucher la carte : ferme la fiche ouverte, sinon montre le point touché
+  M.map.on('click', e => { if (!$('#sheet').hidden) closeSheet(); else openPointSheet(e.latlng.lat, e.latlng.lng); });
   M.map.on('contextmenu', e => addExitAt(e.latlng.lat, e.latlng.lng));
 }
 function setLayer(k) {
@@ -57,6 +58,7 @@ function restyle(id) { const e = exitById(id), mk = M.markers.get(id); if (e && 
 // Fiche rapide en bas de la carte
 function openSheet(id) {
   const e = exitById(id); if (!e) return;
+  if (M.pt) { M.map.removeLayer(M.pt); M.pt = null; }
   const prev = M.selected; M.selected = id; if (prev) restyle(prev); restyle(id);
   const m = mineOf(id), d = S.pos ? dist(S.pos, e) : null;
   const info = [e.h ? `${e.h} m` : null, e.t, e.c && tc(e.c)].filter(Boolean).join(', ');
@@ -68,7 +70,45 @@ function openSheet(id) {
     <button class="btn" data-act="weather" data-id="${id}">${t('Météo')}</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">${t('Itinéraire')}</a></div></div>`;
   $('#sheet').hidden = false;
 }
-function closeSheet() { const prev = M.selected; M.selected = null; if (prev) restyle(prev); const s = $('#sheet'); if (s) s.hidden = true; }
+function closeSheet() {
+  const prev = M.selected; M.selected = null; if (prev) restyle(prev); const s = $('#sheet'); if (s) s.hidden = true;
+  if (M.pt) { M.map.removeLayer(M.pt); M.pt = null; }
+}
+
+// Fiche d'un point quelconque : coordonnées, altitude, ajout comme exit
+const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = (a - d - m / 60) * 3600; return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${t(v < 0 ? n : p)}`; };
+async function pointAlt(lat, lon) {
+  lat = +lat.toFixed(6); lon = +lon.toFixed(6);
+  // France : RGE ALTI de l'IGN (maille 1 à 5 m) ; ailleurs ou en secours : Copernicus 90 m via Open-Meteo
+  if (reliefSource(lat, lon)?.id === 'fr') try {
+    const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${lon}&lat=${lat}&resource=ign_rgealti_world&zonly=true`);
+    const z = (await r.json()).elevations?.[0], v = typeof z === 'object' ? z?.z : z;
+    if (r.ok && Number.isFinite(v) && v > -1000) return { z: Math.round(v), src: 'IGN RGE ALTI' };
+  } catch {}
+  const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`);
+  const v = (await r.json()).elevation?.[0];
+  if (!r.ok || !Number.isFinite(v)) throw new Error('alt');
+  return { z: Math.round(v), src: 'Copernicus 90 m' };
+}
+function openPointSheet(lat, lon) {
+  closeSheet();
+  M.pt = L.circleMarker([lat, lon], { radius: 7, weight: 3, color: '#fff', fillColor: '#263238', fillOpacity: 1, interactive: false }).addTo(M.map);
+  const d = S.pos ? dist(S.pos, { lat, lon }) : null, ll = `data-lat="${lat.toFixed(6)}" data-lon="${lon.toFixed(6)}"`;
+  $('#sheet').innerHTML = `<div class="sheet-in">
+    <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><h3 style="margin:0" id="ptAlt">${t('Altitude…')}</h3>
+    <div class="muted small">${lat.toFixed(5)}, ${lon.toFixed(5)} · ${dms(lat, 'N', 'S')} ${dms(lon, 'E', 'O')}${d != null ? ` · ${fmtKm(d)} ${compass(bearing(S.pos, { a: lat, o: lon }))}` : ''}</div>
+    <div class="muted small" id="ptSrc"></div></div>
+    <button class="iconbtn" data-act="closeSheet" aria-label="${t('Fermer')}">✕</button></div>
+    <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-act="addHere" ${ll}>${t('Ajouter comme exit')}</button>
+    <button class="btn" data-act="copyPt" ${ll}>${t('Copier')}</button><a class="btn" href="${navUrl({ a: lat, o: lon })}" target="_blank" rel="noopener">${t('Itinéraire')}</a></div></div>`;
+  $('#sheet').hidden = false;
+  const pt = M.pt;
+  pointAlt(lat, lon).then(a => {
+    if (M.pt !== pt) return; // une autre fiche a été ouverte entre-temps
+    $('#ptAlt').textContent = `${fr(a.z)} m`; $('#ptSrc').textContent = t('Altitude {src}', { src: a.src });
+    $('#sheet [data-act=addHere]').dataset.z = a.z;
+  }).catch(() => { if (M.pt === pt) $('#ptAlt').textContent = t('Altitude inconnue (hors ligne ?)'); });
+}
 function focusExit(id, zoom = 14) {
   const e = exitById(id); if (!e) return;
   const box = $('#mapResults'); if (box) box.hidden = true;
@@ -91,8 +131,9 @@ async function showMe() {
 }
 const navUrl = e => `https://www.google.com/maps/dir/?api=1&destination=${e.a},${e.o}`;
 
-async function addExitAt(lat, lon) {
-  const r = await ask({ title: t('Ajouter un exit ici'), text: t('{p}. Il restera sur ton appareil et dans tes sauvegardes.', { p: `${lat.toFixed(5)}, ${lon.toFixed(5)}` }), ok: t('Ajouter'),
+async function addExitAt(lat, lon, z) {
+  const p = `${lat.toFixed(5)}, ${lon.toFixed(5)}` + (Number.isFinite(z) ? `, ${t('altitude {z} m', { z: fr(z) })}` : '');
+  const r = await ask({ title: t('Ajouter un exit ici'), text: t('{p}. Il restera sur ton appareil et dans tes sauvegardes.', { p }), ok: t('Ajouter'),
     fields: [{ name: 'n', label: t('Nom'), required: true }, { name: 'h', label: t('Hauteur en mètres (facultatif)'), type: 'number' }, { name: 't', label: t('Type (facultatif)'), value: '' }] });
   if (!r?.n?.trim()) return;
   const e = { id: uid('u'), n: r.n.trim(), a: +lat.toFixed(6), o: +lon.toFixed(6), user: true, ...(+r.h > 0 ? { h: Math.round(+r.h) } : {}), ...(r.t?.trim() ? { t: r.t.trim() } : {}) };
