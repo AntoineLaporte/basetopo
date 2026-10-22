@@ -2,8 +2,9 @@
 // Tout reste sur l'appareil (IndexedDB) et part dans la sauvegarde exportée ; rien n'est envoyé au serveur.
 // Saut : { id, exitId, exitName, a, o, date, type, gear, wind, note, track?, at }
 // Trace : { t0, pts:[[distance horizontale depuis l'exit, hauteur par rapport à l'exit]], stats:{ ff, vmax, dist, drop, dur } }
-// Fonctions en test : visibles partout sauf sur le domaine public basetopo.app (adresse workers.dev, tests locaux)
-const BETA = !/(^|\.)basetopo\.app$/.test(location.hostname);
+// Interrupteur des fonctions en test (carnet, FlySight, plané) : activées partout depuis la version 1.6.0.
+// Pour tester une future fonction sans la montrer sur basetopo.app : !/(^|\.)basetopo\.app$/.test(location.hostname)
+const BETA = true;
 const JUMP_TYPES = ['Slider up', 'Slider down', 'Slider off', 'Static line / PCA', 'Wingsuit', 'Tracking'];
 
 // --- Lecture d'un fichier FlySight (TRACK.CSV de FlySight 1 ou 2) ---
