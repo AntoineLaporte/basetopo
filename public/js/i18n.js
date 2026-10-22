@@ -103,6 +103,10 @@ const EN = {
   'Mise à jour impossible pour le moment': 'Update not possible right now', "La localisation n'est pas disponible sur cet appareil.": 'Location is not available on this device.',
   'Position indisponible : autorise la localisation pour BASE Topo.': 'Position unavailable: allow location access for BASE Topo.',
   // Carte
+  'Plaquer sur la carte': 'Drape on the map', 'Vol plaqué': 'Draped flight', '{d} m de vol': '{d} m of flight', 'Calcul du relief…': 'Computing terrain…', 'Relief indisponible (hors ligne ?)': 'Terrain unavailable (offline?)',
+  "Touche le point d'exit sur la carte (ou un exit).": 'Tap the exit point on the map (or an exit).', 'Touche la carte pour orienter le vol.': 'Tap the map to aim the flight.', 'Touche la carte pour ajouter un point à la ligne de vol.': 'Tap the map to add a point to the flight line.', 'Exit à': 'Exit at',
+  'Marge mini {m} m': 'Min clearance {m} m', "à {d} m de l'exit": '{d} m from the exit', 'sous le relief sur {d} m': 'below terrain over {d} m', 'Forme du vol': 'Flight shape', 'Tracé point par point': 'Point-by-point line',
+  'Annuler le point': 'Undo point', "Changer l'exit": 'Change exit', 'sous le relief': 'below terrain', 'relief {src}': 'terrain {src}',
   '{n} exits filtrés': '{n} filtered exits', 'Effacer': 'Clear', 'Ajouter un exit ici': 'Add an exit here', 'Altitude…': 'Elevation…', 'Ajouter comme exit': 'Add as exit', 'Copier': 'Copy', 'Altitude {src}': 'Elevation {src}', 'Altitude inconnue (hors ligne ?)': 'Elevation unknown (offline?)', 'altitude {z} m': 'elevation {z} m', '{p}. Il restera sur ton appareil et dans tes sauvegardes.': '{p}. It will stay on your device and in your backups.',
   'Ajouter': 'Add', 'Hauteur en mètres (facultatif)': 'Height in metres (optional)', 'Type (facultatif)': 'Type (optional)', 'Exit ajouté': 'Exit added', 'Aucun exit trouvé': 'No exit found',
   // Photos, laser, topo

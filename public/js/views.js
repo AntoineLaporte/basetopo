@@ -271,6 +271,7 @@ const ACT = {
   },
   install: async () => { if (!S.installEvt) return; S.installEvt.prompt(); await S.installEvt.userChoice; S.installEvt = null; render(); },
 };
+Object.assign(ACT, drapeActs);
 
 // ===== Routeur =====
 function render() {

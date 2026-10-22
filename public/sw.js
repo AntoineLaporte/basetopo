@@ -1,9 +1,9 @@
 // Service worker BASE Topo : l'app et la base d'exits fonctionnent hors ligne,
 // et les morceaux de carte déjà vus restent disponibles sans réseau.
 // Changer VERSION à chaque mise en ligne.
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const CACHE = 'bt-' + VERSION, TILES = 'bt-tiles', MAX_TILES = 6000;
-const SHELL = ['/', '/index.html', '/css/app.css', '/js/core.js', '/js/i18n.js', '/js/parts.js', '/js/map.js', '/js/weather.js', '/js/jumps.js', '/js/views.js', '/data/exits.json',
+const SHELL = ['/', '/index.html', '/css/app.css', '/js/core.js', '/js/i18n.js', '/js/parts.js', '/js/map.js', '/js/weather.js', '/js/jumps.js', '/js/drape.js', '/js/views.js', '/data/exits.json',
   '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/leaflet.markercluster.js', '/vendor/MarkerCluster.css',
   '/vendor/fonts/barlow-latin-400-normal.woff2', '/vendor/fonts/barlow-latin-500-normal.woff2', '/vendor/fonts/barlow-latin-600-normal.woff2',
   '/vendor/fonts/barlow-condensed-latin-500-normal.woff2', '/vendor/fonts/barlow-condensed-latin-600-normal.woff2', '/vendor/fonts/barlow-condensed-latin-700-normal.woff2',

@@ -30,8 +30,9 @@ function initMap() {
   refreshMarkers();
   M.map.on('moveend', () => { const c = M.map.getCenter(); S.settings.view = { lat: +c.lat.toFixed(4), lon: +c.lng.toFixed(4), z: M.map.getZoom() }; clearTimeout(M.saveT); M.saveT = setTimeout(saveSettings, 800); });
   // toucher la carte : ferme la fiche ouverte, sinon montre le point touché
-  M.map.on('click', e => { if (!$('#sheet').hidden) closeSheet(); else openPointSheet(e.latlng.lat, e.latlng.lng); });
-  M.map.on('contextmenu', e => openPointSheet(e.latlng.lat, e.latlng.lng));
+  // M.pick : un outil (vol plaqué) attend un point sur la carte
+  M.map.on('click', e => { if (M.pick) return M.pick(e.latlng); if (!$('#sheet').hidden) closeSheet(); else openPointSheet(e.latlng.lat, e.latlng.lng); });
+  M.map.on('contextmenu', e => { if (M.pick) return M.pick(e.latlng); openPointSheet(e.latlng.lat, e.latlng.lng); });
 }
 function setLayer(k) {
   const l = LAYERS[k] || LAYERS.plan;
@@ -46,7 +47,7 @@ function refreshMarkers() {
   const list = visibleExits(), layers = [];
   for (const e of list) {
     const mk = L.circleMarker([e.a, e.o], markerStyle(e));
-    mk.on('click', ev => { L.DomEvent.stopPropagation(ev); openSheet(e.id); });
+    mk.on('click', ev => { L.DomEvent.stopPropagation(ev); if (M.pick) return M.pick(L.latLng(e.a, e.o)); openSheet(e.id); });
     M.markers.set(e.id, mk); layers.push(mk);
   }
   M.cluster.addLayers(layers);
@@ -59,6 +60,7 @@ function restyle(id) { const e = exitById(id), mk = M.markers.get(id); if (e && 
 function openSheet(id) {
   const e = exitById(id); if (!e) return;
   if (M.pt) { M.map.removeLayer(M.pt); M.pt = null; }
+  if (M.pick || D.layer) clearDrape(); // une autre fiche remplace le vol plaqué
   const prev = M.selected; M.selected = id; if (prev) restyle(prev); restyle(id);
   const m = mineOf(id), d = S.pos ? dist(S.pos, e) : null;
   const info = [e.h ? `${e.h} m` : null, e.t, e.c && tc(e.c)].filter(Boolean).join(', ');
@@ -77,18 +79,30 @@ function closeSheet() {
 
 // Fiche d'un point quelconque : coordonnées, altitude, ajout comme exit
 const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = (a - d - m / 60) * 3600; return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${t(v < 0 ? n : p)}`; };
+// Altitudes du terrain pour une liste de [lat, lon] : RGE ALTI de l'IGN (maille 1 à 5 m) quand tout le lot est en France,
+// sinon ou en secours Copernicus 90 m via Open-Meteo. Lots de 100 points.
+async function altsOf(list) {
+  const out = [];
+  for (let i = 0; i < list.length; i += 100) {
+    const b = list.slice(i, i + 100).map(([a, o]) => [+a.toFixed(6), +o.toFixed(6)]);
+    let z = null;
+    if (b.every(([a, o]) => reliefSource(a, o)?.id === 'fr')) try {
+      const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${b.map(p => p[1]).join('|')}&lat=${b.map(p => p[0]).join('|')}&resource=ign_rgealti_world&zonly=true`);
+      const v = r.ok && (await r.json()).elevations?.map(x => typeof x === 'object' ? x?.z : x);
+      if (v?.length === b.length && v.every(x => Number.isFinite(x) && x > -1000)) z = v;
+    } catch {}
+    if (!z) {
+      const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${b.map(p => p[0]).join(',')}&longitude=${b.map(p => p[1]).join(',')}`);
+      z = r.ok && (await r.json()).elevation;
+      if (!z || z.length !== b.length) throw new Error('alt');
+    }
+    out.push(...z.map(v => Number.isFinite(v) ? v : null));
+  }
+  return out;
+}
 async function pointAlt(lat, lon) {
-  lat = +lat.toFixed(6); lon = +lon.toFixed(6);
-  // France : RGE ALTI de l'IGN (maille 1 à 5 m) ; ailleurs ou en secours : Copernicus 90 m via Open-Meteo
-  if (reliefSource(lat, lon)?.id === 'fr') try {
-    const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${lon}&lat=${lat}&resource=ign_rgealti_world&zonly=true`);
-    const z = (await r.json()).elevations?.[0], v = typeof z === 'object' ? z?.z : z;
-    if (r.ok && Number.isFinite(v) && v > -1000) return { z: Math.round(v), src: 'IGN RGE ALTI' };
-  } catch {}
-  const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`);
-  const v = (await r.json()).elevation?.[0];
-  if (!r.ok || !Number.isFinite(v)) throw new Error('alt');
-  return { z: Math.round(v), src: 'Copernicus 90 m' };
+  const [z] = await altsOf([[lat, lon]]); if (z == null) throw new Error('alt');
+  return { z: Math.round(z), src: reliefSource(lat, lon)?.id === 'fr' ? 'IGN RGE ALTI' : 'Copernicus 90 m' };
 }
 function openPointSheet(lat, lon) {
   closeSheet();
