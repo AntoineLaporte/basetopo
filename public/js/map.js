@@ -21,6 +21,7 @@ function initMap() {
   // rendu canvas avec une tolérance de clic : un point se touche à 14 px autour de lui
   M.map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, renderer: L.canvas({ tolerance: 14 }) }).setView([v.lat, v.lon], v.z);
   M.map.attributionControl.setPrefix(false);
+  sheetGrip();
   setLayer(S.settings.layer);
   M.cluster = L.markerClusterGroup({
     showCoverageOnHover: false, maxClusterRadius: 48, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 13, chunkedLoading: true,
@@ -55,6 +56,39 @@ function refreshMarkers() {
   if (b) { b.hidden = !hasFilters(); b.innerHTML = `${t('{n} exits filtrés', { n: fr(list.length) })} <button class="link" data-act="clearFilters">${t('Effacer')}</button>`; }
 }
 function restyle(id) { const e = exitById(id), mk = M.markers.get(id); if (e && mk) mk.setStyle(markerStyle(e)); }
+
+// Poignée en haut des fiches de la carte : glisser pour réduire ou agrandir la fiche (son contenu défile),
+// toucher pour passer de réduite à entière. La hauteur choisie est gardée d'une fiche à l'autre.
+const SHEET_MIN = 64;
+function sheetGrip() {
+  const sh = $('#sheet');
+  const inner = () => sh.querySelector('.sheet-in');
+  const maxH = () => $('#mapWrap').clientHeight - 110;
+  const apply = () => { const el = inner(); if (el) el.style.maxHeight = M.sheetH ? Math.min(M.sheetH, maxH()) + 'px' : maxH() + 'px'; };
+  new MutationObserver(() => {
+    const el = inner(); if (!el || el.querySelector(':scope > .grip')) return;
+    el.insertAdjacentHTML('afterbegin', `<div class="grip" role="button" aria-label="${t('Réduire ou agrandir')}"><i></i></div>`); apply();
+  }).observe(sh, { childList: true });
+  let drag = null;
+  sh.addEventListener('pointerdown', ev => {
+    const g = ev.target.closest('.grip'); if (!g) return;
+    ev.preventDefault(); try { g.setPointerCapture(ev.pointerId); } catch {}
+    drag = { y: ev.clientY, h: inner().offsetHeight, full: inner().scrollHeight, moved: false };
+  });
+  sh.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const dy = ev.clientY - drag.y; if (Math.abs(dy) > 5) drag.moved = true;
+    if (drag.moved) { M.sheetH = Math.max(SHEET_MIN, Math.min(drag.h - dy, maxH())); apply(); }
+  });
+  const end = () => {
+    if (!drag) return;
+    const el = inner();
+    if (!drag.moved) M.sheetH = el.offsetHeight > SHEET_MIN + 10 ? SHEET_MIN : null; // toucher : réduite ⇄ entière
+    else if (M.sheetH >= drag.full - 4) M.sheetH = null;                              // tirée jusqu'en haut : entière
+    drag = null; apply();
+  };
+  sh.addEventListener('pointerup', end); sh.addEventListener('pointercancel', end);
+}
 
 // Fiche rapide en bas de la carte
 function openSheet(id) {

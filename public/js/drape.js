@@ -183,7 +183,7 @@ function drapePanel(msg) {
       ${r && !msg ? `<canvas id="cDrape" style="width:100%;height:96px;margin-top:4px"></canvas>
       <div class="small muted"><span style="color:${DRAPE_COL.ok}">■</span> &gt; ${DRAPE_MARGIN} m <span style="color:${DRAPE_COL.close}">■</span> 0–${DRAPE_MARGIN} m <span style="color:${DRAPE_COL.below}">■</span> ${t('sous le relief')} · ${t('relief {src}', { src: r.src })}</div>` : ''}`;
   }
-  $('#sheet').innerHTML = `<div class="sheet-in" style="padding:10px 12px">
+  $('#sheet').innerHTML = `<div class="sheet-in">
     <div class="row" style="align-items:center"><div style="flex:1;min-width:0"><b>${t('Vol plaqué')}</b>
     <span class="muted small">${esc([e?.n || j.exitName, j.date, t('{d} m de vol', { d: fr(Math.round(D.F.total)) })].filter(Boolean).join(' · '))}</span></div>
     <button class="iconbtn" data-act="drapeClose" aria-label="${t('Fermer')}">✕</button></div>${body}</div>`;

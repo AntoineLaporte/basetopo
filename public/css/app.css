@@ -186,7 +186,7 @@ body.on-map main { display:none; }
 #mapFilter { position:absolute; z-index:500; top:calc(64px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%); background:var(--primary); color:var(--onPrimary); border-radius:999px; padding:6px 14px; font-size:14px; font-weight:600; white-space:nowrap; }
 #mapFilter .link { color:inherit; text-decoration:underline; }
 #sheet { position:absolute; z-index:700; left:8px; right:8px; bottom:8px; }
-.sheet-in { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-l); padding:14px 14px 12px; box-shadow:0 6px 24px rgba(0,0,0,.4); max-width:560px; margin:0 auto; }
+.sheet-in { overflow-y:auto; overscroll-behavior:contain; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-l); padding:14px 14px 12px; box-shadow:0 6px 24px rgba(0,0,0,.4); max-width:560px; margin:0 auto; }
 .cluster { background:rgba(2,119,189,.9); border:3px solid rgba(255,255,255,.85); border-radius:50%; color:#fff; display:grid !important; place-items:center; font:700 15px var(--font-num); box-shadow:0 2px 8px rgba(0,0,0,.35); }
 .leaflet-container { font-family:var(--font); }
 .leaflet-control-attribution { font-size:10px; }
@@ -223,3 +223,5 @@ table.wx tr.now td { background:var(--surface2); }
 .drape-end { touch-action:none; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
 .drape-end i { display:block; width:100%; height:100%; box-sizing:border-box; background:#FF5252; border:3px solid #fff; border-radius:50%; box-shadow:0 1px 6px rgba(0,0,0,.5); transition:transform .12s; }
 .drape-end.on i { transform:scale(1.5); }
+.grip { position:sticky; top:-14px; z-index:1; margin:-14px -14px 2px; padding:7px 0 9px; display:flex; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--surface); }
+.grip i { width:42px; height:5px; border-radius:3px; background:var(--muted); opacity:.6; }
