@@ -2,7 +2,7 @@
 // La carte est créée une seule fois et reste en mémoire : changer d'onglet ne la recharge pas.
 const LAYERS = {
   plan: { label: 'Plan', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
-  relief: { label: 'Relief', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', opts: { maxZoom: 17, subdomains: 'abc', attribution: 'Carte © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a>, données © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' } },
+  relief: { label: 'Relief', make: () => makeRelief() }, // carte nationale ou OpenTopoMap, voir plus bas
   satellite: { label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19, attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' } },
 };
 const M = { map: null, tiles: null, cluster: null, markers: new Map(), me: null, selected: null };
@@ -35,7 +35,7 @@ function initMap() {
 function setLayer(k) {
   const l = LAYERS[k] || LAYERS.plan;
   if (M.tiles) M.map.removeLayer(M.tiles);
-  M.tiles = L.tileLayer(l.url, { ...l.opts, crossOrigin: true }).addTo(M.map);
+  if (M.map) M.tiles = (l.make ? l.make() : L.tileLayer(l.url, { ...l.opts, crossOrigin: true })).addTo(M.map);
   S.settings.layer = k in LAYERS ? k : 'plan'; saveSettings();
   document.querySelectorAll('[data-act=layer]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.settings.layer)));
 }
@@ -108,4 +108,77 @@ function mapSearch(q) {
   const r = S.exits.filter(e => e.n.toLowerCase().includes(q)).sort((a, b) => a.n.toLowerCase().indexOf(q) - b.n.toLowerCase().indexOf(q) || a.n.localeCompare(b.n, lang())).slice(0, 8);
   box.innerHTML = r.length ? r.map(e => `<button class="item" data-act="focus" data-id="${e.id}"><span class="dot" style="background:${e.user ? '#FF4081' : e.k || 'var(--primary)'}"></span><span style="flex:1;min-width:0"><span class="t">${esc(e.n)}</span><br><span class="d">${esc([e.h ? e.h + ' m' : '', e.c && tc(e.c)].filter(Boolean).join(', '))}</span></span></button>`).join('') : '<p class="muted small" style="padding:10px 12px;margin:0">' + t('Aucun exit trouvé') + '</p>';
   box.hidden = false;
+}
+
+// ===== Relief : carte nationale la plus précise selon le pays, OpenTopoMap ailleurs =====
+// Contours simplifiés [lat, lon]. Testés dans l'ordre : la Suisse et l'Espagne passent avant la France,
+// dont le contour peut donc déborder sur elles sans gêne.
+const OTM_ATTR = 'Carte © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a>, données © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const otmUrl = c => `https://${'abc'[(c.x + c.y) % 3]}.tile.opentopomap.org/${c.z}/${c.x}/${c.y}.png`;
+const RELIEF_SRC = [
+  { id: 'ch', attr: 'Carte © <a href="https://www.swisstopo.admin.ch" target="_blank" rel="noopener">swisstopo</a>',
+    url: c => `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/${c.z}/${c.x}/${c.y}.jpeg`,
+    areas: [[[46.13,5.95],[46.6,6.1],[46.95,6.45],[47.25,6.95],[47.5,6.98],[47.6,7.55],[47.58,8.2],[47.8,8.6],[47.65,9.2],[47.5,9.6],[47.25,9.55],[47.05,9.6],[47.0,10.15],[46.85,10.5],[46.6,10.45],[46.55,10.1],[46.25,10.15],[46.33,9.5],[45.82,9.02],[46.0,8.75],[46.1,8.45],[46.3,8.08],[46.0,7.85],[45.87,7.17],[46.05,7.0],[46.2,6.8],[46.45,6.8],[46.45,6.5],[46.3,6.22],[46.17,6.25],[46.13,6.1]]] },
+  { id: 'no', attr: 'Carte © <a href="https://www.kartverket.no" target="_blank" rel="noopener">Kartverket</a>',
+    url: c => `https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/${c.z}/${c.y}/${c.x}.png`,
+    areas: [[[58.95,11.4],[59.0,10.0],[58.0,8.0],[57.9,7.0],[58.4,5.4],[59.5,4.7],[61.0,4.5],[62.3,4.8],[63.4,7.6],[64.5,9.8],[65.5,11.3],[67.0,12.8],[67.6,11.8],[68.4,12.6],[69.3,15.3],[70.2,18.8],[71.3,25.0],[71.2,28.3],[70.6,31.3],[70.1,31.1],[69.65,30.85],[69.05,28.93],[69.4,28.8],[69.9,29.1],[70.1,27.9],[69.7,25.9],[69.05,25.7],[68.9,23.0],[69.3,21.3],[69.06,20.55],[68.4,18.9],[68.1,18.1],[67.0,16.3],[66.0,14.5],[65.0,13.9],[64.0,14.0],[63.0,12.1],[62.0,12.3],[61.0,12.6],[60.0,12.5],[59.2,11.6]]] },
+  { id: 'es', attr: 'Carte © <a href="https://www.ign.es" target="_blank" rel="noopener">IGN España</a>',
+    url: c => `https://www.ign.es/wmts/mapa-raster?service=WMTS&request=GetTile&version=1.0.0&layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix=${c.z}&TileRow=${c.y}&TileCol=${c.x}&format=image/jpeg`,
+    areas: [
+      [[43.38,-1.79],[42.8,-0.7],[42.7,0.7],[42.85,0.8],[42.5,1.4],[42.4,1.8],[42.45,3.2],[41.5,3.4],[40.5,0.9],[39.0,0.3],[38.7,0.3],[37.5,-0.6],[36.7,-2.1],[36.0,-5.6],[36.6,-6.5],[37.2,-7.4],[38.2,-7.0],[38.8,-7.2],[39.7,-7.5],[40.2,-6.9],[41.0,-6.8],[41.9,-6.5],[41.95,-7.5],[41.85,-8.2],[42.1,-8.9],[42.9,-9.4],[43.8,-8.0],[43.6,-5.5],[43.5,-3.5]],
+      [[38.6,1.1],[40.15,1.1],[40.15,4.4],[38.6,4.4]], // Baléares
+      [[27.5,-18.3],[29.5,-18.3],[29.5,-13.3],[27.5,-13.3]], // Canaries
+    ] },
+  { id: 'fr', attr: 'Carte © <a href="https://www.ign.fr" target="_blank" rel="noopener">IGN</a>', shade: true,
+    url: c => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX=${c.z}&TILEROW=${c.y}&TILECOL=${c.x}&FORMAT=image/png`,
+    areas: [
+      [[51.1,2.55],[50.8,2.6],[50.7,3.2],[50.3,4.1],[50.1,4.8],[49.8,4.85],[49.52,5.8],[49.45,6.4],[49.2,6.7],[48.97,8.23],[48.6,7.8],[48.0,7.6],[47.58,7.6],[46.45,6.95],[46.0,7.0],[45.85,6.95],[45.6,7.0],[45.2,6.65],[44.9,6.75],[44.4,6.9],[44.1,7.7],[43.78,7.53],[43.0,6.5],[43.2,5.0],[43.3,3.5],[42.4,3.2],[42.4,1.95],[42.68,1.75],[42.68,1.4],[42.6,0.7],[42.8,-0.5],[43.0,-1.4],[43.35,-1.8],[44.5,-1.4],[46.0,-1.6],[47.3,-2.8],[47.8,-4.6],[48.4,-5.2],[48.9,-3.0],[48.7,-1.6],[49.8,-1.9],[49.4,0.0],[50.1,1.4],[50.95,1.6]],
+      [[41.3,8.5],[43.05,8.5],[43.05,9.6],[41.3,9.6]], // Corse
+    ] },
+];
+const IGN_SHADE = c => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW&STYLE=estompage_grayscale&TILEMATRIXSET=PM&TILEMATRIX=${c.z}&TILEROW=${c.y}&TILECOL=${c.x}&FORMAT=image/png`;
+const EMPTY_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+function inPoly(lat, lon, p) {
+  let ins = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [ai, oi] = p[i], [aj, oj] = p[j];
+    if ((ai > lat) !== (aj > lat) && lon < (oj - oi) * (lat - ai) / (aj - ai) + oi) ins = !ins;
+  }
+  return ins;
+}
+function reliefSource(lat, lon) {
+  return RELIEF_SRC.find(s => s.areas.some(p => inPoly(lat, lon, p))) || null;
+}
+// source d'une tuile, choisie d'après son centre
+function tileSource(c) {
+  const n = 2 ** c.z, lon = (c.x + .5) / n * 360 - 180;
+  const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (c.y + .5) / n))) * 180 / Math.PI;
+  return reliefSource(lat, lon);
+}
+const ReliefLayer = L.TileLayer.extend({
+  getTileUrl(c) { const s = tileSource(c); return s ? s.url(c) : otmUrl(c); },
+});
+const ShadeLayer = L.TileLayer.extend({
+  getTileUrl(c) { const s = tileSource(c); return s?.shade ? IGN_SHADE(c) : EMPTY_TILE; },
+});
+function makeRelief() {
+  const opts = { maxZoom: 19, maxNativeZoom: 17, crossOrigin: true };
+  const base = new ReliefLayer('', opts), shade = new ShadeLayer('', { ...opts, opacity: .45, className: 'shade' });
+  // une carte nationale indisponible : on retombe sur OpenTopoMap pour cette tuile
+  let shown = [], fb = false;
+  base.on('tileerror', e => { if (!e.tile.dataset.fb) { e.tile.dataset.fb = '1'; e.tile.src = otmUrl(e.coords); if (!fb) { fb = true; attrib(); } } });
+  shade.on('tileerror', e => { e.tile.src = EMPTY_TILE; });
+  const g = L.layerGroup([base, shade]);
+  // mentions : celles des sources visibles (centre et coins de la carte), plus OpenTopoMap s'il a remplacé une tuile
+  const attrib = () => {
+    if (!M.map) return;
+    const ac = M.map.attributionControl, b = M.map.getBounds(), c = b.getCenter();
+    const want = [...new Set([c, b.getNorthWest(), b.getNorthEast(), b.getSouthWest(), b.getSouthEast()]
+      .map(p => reliefSource(p.lat, p.lng)?.attr || OTM_ATTR).concat(fb ? [OTM_ATTR] : []))];
+    shown.forEach(a => ac.removeAttribution(a)); want.forEach(a => ac.addAttribution(a)); shown = want;
+  };
+  g.on('add', () => { attrib(); M.map.on('moveend', attrib); });
+  g.on('remove', () => { M.map.off('moveend', attrib); shown.forEach(a => M.map.attributionControl.removeAttribution(a)); shown = []; });
+  return g;
 }
