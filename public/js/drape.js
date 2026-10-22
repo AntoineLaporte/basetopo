@@ -54,9 +54,14 @@ function drapeConeRays() {
   return { pts, rays };
 }
 
-function startDrape(jumpId) {
+// start : point d'exit déjà choisi (fiche d'un point ou d'un exit sur la carte)
+function startDrape(jumpId, start) {
   const j = S.jumps.find(x => x.id === jumpId); if (!topViewOk(j)) return;
   clearDrape(); clearJumpOnMap();
+  if (start) {
+    Object.assign(D, { j, F: drapeProfile(j.track), srcs: new Set(), start: L.latLng(start), mode: 'line', dir: null, path: [], z0: null, z0User: false, res: null });
+    closeSheet(); M.pick = drapePick; return drapeRun();
+  }
   Object.assign(D, { j, F: drapeProfile(j.track), srcs: new Set(), start: null, mode: 'line', dir: null, path: [], z0: null, z0User: false, res: null });
   go('#/map');
   setTimeout(() => { M.map.invalidateSize(); M.pick = drapePick; drapePanel(); }, 120);
@@ -193,8 +198,22 @@ function clearDrape() {
   M.pick = null; D.seq++; M.map?.dragging.enable();
   if (D.layer) { M.map.removeLayer(D.layer); D.layer = null; }
 }
+// Depuis la fiche d'un point ou d'un exit : choix du vol du carnet à plaquer depuis ce point
+async function drapeHere(lat, lon) {
+  const list = S.jumps.filter(topViewOk).sort((a, b) => b.date.localeCompare(a.date));
+  if (!list.length) return toast(t('Aucun saut avec une trace validée dans le carnet'));
+  let id = list[0].id;
+  if (list.length > 1) {
+    const r = await ask({ title: t('Plaquer un vol'), text: t('Le vol choisi part de ce point.'), ok: t('Plaquer'),
+      fields: [{ name: 'j', label: t('Saut du carnet'), type: 'select', value: id,
+        options: list.map(j => [j.id, [j.date, exitById(j.exitId)?.n || j.exitName, j.track.stats.dist != null ? fr(j.track.stats.dist) + ' m' : ''].filter(Boolean).join(' · ')]) }] });
+    if (!r) return; id = r.j;
+  }
+  startDrape(id, [lat, lon]);
+}
 const drapeActs = {
   drape: el => startDrape(el.dataset.id),
+  drapeHere: el => drapeHere(+el.dataset.lat, +el.dataset.lon),
   drapeMode: el => { D.mode = el.dataset.v; drapeRun(); },
   drapeCone: el => { D.cone = +el.dataset.v; drapeRun(); },
   drapeUndo: () => { D.path.pop(); drapeRun(); },

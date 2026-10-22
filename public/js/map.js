@@ -69,7 +69,8 @@ function openSheet(id) {
     <div class="muted small">${esc(info)}${d != null ? ` · ${fmtKm(d)} ${compass(bearing(S.pos, e))}` : ''}</div></div>
     <button class="iconbtn" data-act="fav" data-id="${id}" aria-pressed="${!!m.fav}" aria-label="${t('Favori')}">${m.fav ? '★' : '☆'}</button></div>
     <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-act="nav" data-to="#/exit/${id}">${t(e.u ? 'Fiche et topo' : 'Fiche')}</button>
-    <button class="btn" data-act="weather" data-id="${id}">${t('Météo')}</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">${t('Itinéraire')}</a></div></div>`;
+    <button class="btn" data-act="weather" data-id="${id}">${t('Météo')}</button><a class="btn" href="${navUrl(e)}" target="_blank" rel="noopener">${t('Itinéraire')}</a>
+    ${S.jumps.some(topViewOk) ? `<button class="btn" data-act="drapeHere" data-lat="${e.a}" data-lon="${e.o}">${t('Plaquer un vol')}</button>` : ''}</div></div>`;
   $('#sheet').hidden = false;
 }
 function closeSheet() {
@@ -78,7 +79,7 @@ function closeSheet() {
 }
 
 // Fiche d'un point quelconque : coordonnées, altitude, ajout comme exit
-const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = (a - d - m / 60) * 3600; return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${t(v < 0 ? n : p)}`; };
+const dms = (v, p, n) => { const ds = Math.round(Math.abs(v) * 36000), d = Math.floor(ds / 36000), m = Math.floor(ds % 36000 / 600), s = ds % 600 / 10; return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${t(v < 0 ? n : p)}`; };
 // Altitudes du terrain pour une liste de [lat, lon]. Sources, de la plus précise à la plus grossière :
 // - France : RGE ALTI de l'IGN (maille 1 à 5 m), par lots de 100 points ;
 // - ailleurs : tuiles d'altitude Terrarium (Mapzen, AWS open data : EU-DEM 25 m en Europe, Kartverket 10 m en Norvège,
@@ -142,7 +143,7 @@ function openPointSheet(lat, lon) {
     <div class="muted small" id="ptSrc"></div></div>
     <button class="iconbtn" data-act="closeSheet" aria-label="${t('Fermer')}">✕</button></div>
     <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-act="addHere" ${ll}>${t('Ajouter comme exit')}</button>
-    <button class="btn" data-act="copyPt" ${ll}>${t('Copier')}</button><a class="btn" href="${navUrl({ a: lat, o: lon })}" target="_blank" rel="noopener">${t('Itinéraire')}</a></div></div>`;
+    ${S.jumps.some(topViewOk) ? `<button class="btn" data-act="drapeHere" ${ll}>${t('Plaquer un vol')}</button>` : ''}<button class="btn" data-act="copyPt" ${ll}>${t('Copier')}</button><a class="btn" href="${navUrl({ a: lat, o: lon })}" target="_blank" rel="noopener">${t('Itinéraire')}</a></div></div>`;
   $('#sheet').hidden = false;
   const pt = M.pt;
   pointAlt(lat, lon).then(a => {
