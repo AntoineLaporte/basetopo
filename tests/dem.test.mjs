@@ -68,7 +68,7 @@ test('Norvège : WCS de Kartverket en UTM 33', async () => {
     return tiff({ w, h, data });
   }]]);
   const d = await X.demZone(59.03, 6.58, 59.035, 6.59);
-  assert.equal(d.src, 'Kartverket 2 m');
+  assert.equal(d.src, 'Kartverket');
   assert.match(calls[0], /COVERAGE=nhm_dtm_topo_25833&CRS=EPSG:25833&BBOX=\d+,\d+,\d+,\d+&WIDTH=\d+&HEIGHT=\d+&FORMAT=GeoTIFF/);
   const N = X.toUtm33(59.0325, 6.585)[1];
   assert.ok(Math.abs(d.zAt(59.0325, 6.585) - N / 1000) < 0.002);

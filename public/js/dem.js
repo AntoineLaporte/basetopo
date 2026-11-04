@@ -56,14 +56,16 @@ async function readTiff(url) {
 
 // --- Sources nationales ---
 const demFmt = v => v.toFixed(6);
-async function demFr(s, w, n, e, res = 4) {
+// Taille d'un pixel : la plus fine permise, sans dépasser ~2000 pixels de côté (grande zone : téléchargement raisonnable)
+const demRes = (s, w, n, e, min) => Math.max(min, Math.max((n - s) * 111320, (e - w) * 111320 * Math.cos((s + n) / 2 * Math.PI / 180)) / 2000);
+async function demFr(s, w, n, e, res = demRes(s, w, n, e, 4)) {
   const k = 111320 * Math.cos((s + n) / 2 * Math.PI / 180);
   const W = Math.min(2048, Math.ceil((e - w) * k / res)), H = Math.min(2048, Math.ceil((n - s) * 111320 / res));
   // WMS 1.3.0 en EPSG:4326 : BBOX en latitude, longitude
   const r = await readTiff(`https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:4326&BBOX=${demFmt(s)},${demFmt(w)},${demFmt(n)},${demFmt(e)}&WIDTH=${W}&HEIGHT=${H}&FORMAT=image/geotiff`);
   return (lat, lon) => rasterAt(r, (lon - w) / (e - w) * r.w, (n - lat) / (n - s) * r.h);
 }
-async function demNo(s, w, n, e, res = 2) {
+async function demNo(s, w, n, e, res = demRes(s, w, n, e, 2)) {
   const c = [toUtm33(s, w), toUtm33(s, e), toUtm33(n, w), toUtm33(n, e)];
   const E0 = Math.floor(Math.min(...c.map(p => p[0]))), E1 = Math.ceil(Math.max(...c.map(p => p[0])));
   const N0 = Math.floor(Math.min(...c.map(p => p[1]))), N1 = Math.ceil(Math.max(...c.map(p => p[1])));
@@ -71,7 +73,7 @@ async function demNo(s, w, n, e, res = 2) {
   const r = await readTiff(`https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=nhm_dtm_topo_25833&CRS=EPSG:25833&BBOX=${E0},${N0},${E1},${N1}&WIDTH=${W}&HEIGHT=${H}&FORMAT=GeoTIFF`);
   return (lat, lon) => { const [E, N] = toUtm33(lat, lon); return rasterAt(r, (E - E0) / (E1 - E0) * r.w, (N1 - N) / (N1 - N0) * r.h); };
 }
-const CH_MAX_TILES = 30;
+const CH_MAX_TILES = 30; // dalles de 1 km² à 2 m : au-delà (zone de plus de ~5 km), Terrarium
 async function demCh(s, w, n, e) {
   const st = await fetch(`https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissalti3d/items?bbox=${demFmt(w)},${demFmt(s)},${demFmt(e)},${demFmt(n)}&limit=100`);
   if (!st.ok) throw new Error('dem');
@@ -94,7 +96,7 @@ async function demCh(s, w, n, e) {
     return r ? rasterAt(r, (E - r.x0) / r.rx, (r.y0 - N) / r.ry) : NaN;
   };
 }
-const DEM_SRC = { fr: { load: demFr, name: 'IGN RGE ALTI' }, ch: { load: demCh, name: 'swissALTI3D 2 m' }, no: { load: demNo, name: 'Kartverket 2 m' } };
+const DEM_SRC = { fr: { load: demFr, name: 'IGN RGE ALTI' }, ch: { load: demCh, name: 'swissALTI3D 2 m' }, no: { load: demNo, name: 'Kartverket' } };
 // Source pour une zone : nationale si les quatre coins sont dans le même pays couvert
 function demSourceFor(s, w, n, e) {
   const ids = [[s, w], [s, e], [n, w], [n, e]].map(([a, o]) => reliefSource(a, o)?.id);

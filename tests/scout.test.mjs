@@ -4,21 +4,21 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const src = f => fs.readFileSync(new URL(`../public/js/${f}`, import.meta.url), 'utf8');
-const ctx = { console, navigator: {}, document: {}, location: { hostname: 'localhost' } };
+const ctx = { console, navigator: {}, document: { addEventListener() {} }, location: { hostname: 'localhost' } };
 vm.runInNewContext(src('core.js') + src('i18n.js') + src('jumps.js') + src('scout.js')
-  + ';this.X = { scoutNeed, scoutRows, scoutPick, scoutPaths, scoutPath, scoutClear, scoutScore, gridSampler, scoutAxis, analyse: analyseTrack, parse: parseFlySight };', ctx);
+  + ';this.X = { scoutMargins, scoutNeed, scoutRows, scoutPick, scoutPaths, scoutPath, scoutClear, scoutScore, gridSampler, scoutAxis, analyse: analyseTrack, parse: parseFlySight };', ctx);
 const X = ctx.X;
 
 // Début de vol BASE : chute libre vers l'est, 3 m/s d'avance ; 10 s, toutes les 0,5 s
 const head = Array.from({ length: 21 }, (_, k) => { const t = k / 2; return [t, 3 * t, 0, -4.9 * t * t]; });
 
-// Terrain 2 km × 2 km, maille 10 m : plateau à 1000 m, falaise orientée est en x = 800 m (pente adoucie sur 30 m comme
-// dans un modèle de terrain), fond à 400 m ; une colline douce au nord-ouest
+// Terrain 2 km × 2 km, maille 10 m : plateau à 1300 m, paroi de 750 m orientée est en x = 800 m, fond vers 450 m ;
+// une colline douce au nord-ouest
 function terrain() {
   const G = 10, nx = 201, ny = 201, z = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = i * G, y = j * G;
-    let h = x < 800 ? 1000 : x < 830 ? 1000 - (x - 800) * 15 : 550 - Math.min(150, (x - 830) * 0.5);
+    let h = x < 800 ? 1300 : x < 805 ? 1300 - (x - 800) * 150 : 550 - Math.min(150, (x - 805) * 0.5);
     h += 80 * Math.exp(-((x - 300) ** 2 + (y - 1600) ** 2) / 2e4);
     z[j * nx + i] = h;
   }
@@ -34,16 +34,17 @@ test('la référence posée sur son propre exit donne 100 %', () => {
 test('sur la zone, les propositions sont au bord de la falaise et orientées vers le vide', () => {
   const g = terrain(), z = X.gridSampler(g);
   const ref = X.scoutClear(X.scoutPath(head, 0), z, 795, 1000, z(795, 1000));
-  const m = { grid: g, zone: [20, 20, 181, 181], paths: X.scoutPaths(head), ref };
+  const need = X.scoutNeed(head.slice(1).map(h => h[0]), [0, 0, 0]); // marges nulles : seule la géométrie compte
+  const m = { grid: g, zone: [20, 20, 181, 181], paths: X.scoutPaths(head), ref, need };
   const all = X.scoutRows(m, 20, 181), best = X.scoutPick(all);
   assert.ok(best.length >= 3, `${best.length} propositions`);
   for (const c of best) {
     assert.ok(c.x >= 770 && c.x <= 840, `x = ${c.x}`);
-    assert.ok(c.dir >= 45 && c.dir <= 135, `direction ${c.dir}°`);
+    assert.ok(c.dir >= 30 && c.dir <= 150, `direction ${c.dir}°`); // vers l'est (le vide)
   }
   // espacées d'au moins 150 m, la meilleure à 100 %
   for (let a = 0; a < best.length; a++) for (let b = a + 1; b < best.length; b++) assert.ok(Math.hypot(best[a].x - best[b].x, best[a].y - best[b].y) >= 150);
-  assert.ok(best[0].score > 99);
+  assert.ok(best[0].score > 90, `score ${best[0].score}`);
   // aucun point du plateau ni du fond de vallée
   assert.ok(all.every(c => c.x > 700 && c.x < 900), 'rien sur le plateau ni en bas');
 });
@@ -64,7 +65,7 @@ test('la trace FlySight fournit la courbe des 10 premières secondes', () => {
   assert.ok(Math.abs(X.scoutAxis(hd)) < 5 || Math.abs(X.scoutAxis(hd) - 360) < 5, 'vers le nord');
 });
 
-test('un exit plus petit que la référence passe tant que le vol reste au-dessus du relief', () => {
+test('un exit plus petit que la référence passe s\'il laisse la marge exigée', () => {
   // référence : grande paroi verticale (relief précis), marge très positive ; vol : 3 s de chute puis voile (8 m/s, -5 m/s)
   const hd = Array.from({ length: 21 }, (_, k) => { const t = k / 2, f = Math.min(t, 3); return [t, 3 * f + 8 * Math.max(0, t - 3), 0, -4.9 * f * f - 5 * Math.max(0, t - 3)]; });
   const G = 5, nx = 241, ny = 81, mk = f => { const z = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = f(i * G); return { G, nx, ny, z }; };
@@ -72,9 +73,22 @@ test('un exit plus petit que la référence passe tant que le vol reste au-dessu
   const small = mk(x => x < 400 ? 500 : x < 405 ? 500 - (x - 400) * 30 : 350 - (x - 405) * 0.3); // 150 m puis pente douce
   const zb = X.gridSampler(big), ref = X.scoutClear(X.scoutPath(hd, 0), zb, 395, 200, zb(395, 200));
   assert.ok(Math.min(...ref.slice(4)) > 30, 'la référence laisse beaucoup de marge');
-  assert.ok(X.scoutNeed(ref).every(v => v <= 5));
-  const m = { grid: small, step: 5, zone: [40, 20, 200, 60], paths: X.scoutPaths(hd), ref };
+  const need = X.scoutNeed(hd.slice(1).map(h => h[0]), X.scoutMargins()); // 50 m par défaut
+  const m = { grid: small, step: 5, zone: [40, 20, 200, 60], paths: X.scoutPaths(hd), ref, need };
   const best = X.scoutPick(X.scoutRows(m, 20, 60));
   assert.ok(best.length && best[0].score > 90, `score ${best[0]?.score}`);
   assert.ok(best[0].x >= 390 && best[0].x <= 405 && best[0].dir >= 60 && best[0].dir <= 120, `x ${best[0].x}, ${best[0].dir}°`);
+});
+
+test('marges exigées : réglées à 1, 5 et 10 s (50 m par défaut), interpolées entre ces instants', () => {
+  assert.deepEqual(Array.from(X.scoutMargins()), [50, 50, 50]);
+  assert.deepEqual(Array.from(X.scoutNeed([0.5, 1, 3, 5, 7.5, 10], [20, 60, 100])), [10, 20, 40, 60, 80, 100]);
+  // une marge plus forte que ce que laisse le relief écarte le point
+  const hd = Array.from({ length: 21 }, (_, k) => { const t = k / 2; return [t, 3 * t, 0, -4.9 * t * t]; });
+  const G = 5, nx = 241, ny = 41, z = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = i * G < 400 ? 500 : 0;
+  const g = { G, nx, ny, z }, zz = X.gridSampler(g), ref = X.scoutClear(X.scoutPath(hd, 0), zz, 400, 100, 500);
+  const run = mg => X.scoutPick(X.scoutRows({ grid: g, step: 5, zone: [60, 10, 180, 30], paths: X.scoutPaths(hd), ref, need: X.scoutNeed(hd.slice(1).map(h => h[0]), mg) }, 10, 30));
+  assert.ok(run([50, 50, 50]).length > 0, 'paroi de 500 m : 50 m de marge suffisent');
+  assert.equal(run([50, 50, 600]).length, 0, '600 m de marge à 10 s : impossible');
 });

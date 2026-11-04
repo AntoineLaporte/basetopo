@@ -3,18 +3,20 @@
 // puis, sur la zone visible de la carte, on pose ce début de vol depuis chaque point du relief et dans chaque direction.
 // À chaque instant on mesure la marge entre la trajectoire et le terrain (relief national en France, Suisse et Norvège,
 // voir dem.js ; Terrarium ~30 m ailleurs).
-// La même mesure est faite sur l'exit réel du vol de référence : un point est « probable » quand sa marge reste au moins
-// égale à celle de la référence, plafonnée à SCOUT_MARGIN m (voir scoutNeed). Avec un relief lissé (Terrarium), la
-// marge de référence est souvent négative (la paroi y apparaît comme une pente) et la même tolérance s'applique.
+// Un point est « probable » quand la marge reste au moins égale aux marges choisies à 1, 5 et 10 s (50 m par défaut,
+// interpolées entre ces instants, voir scoutNeed). La marge mesurée sur l'exit réel du vol de référence est affichée
+// en comparaison et départage, à score égal, les reliefs qui lui ressemblent le plus.
 const SCOUT_DIRS = 24;          // directions testées (tous les 15°)
 const SCOUT_STEP = 10;          // m : maille des points testés par défaut (la grille de terrain en donne une plus fine)
-const SCOUT_MAX = 4000;         // m : côté maximal de la zone
+const SCOUT_MAX = 10000;        // m : côté maximal de la zone
+const SCOUT_FINE = 4000;        // m : jusqu'à ce côté, points testés tous les 5 m avec un relief national ; au-delà tous les 10 m
 const SCOUT_CUT = 40;           // m : manque de marge au-delà duquel une direction est abandonnée
 const SCOUT_SIGMA = 10;         // m : écart (moyenne quadratique du manque de marge) qui fait tomber le score à 37 %
 const SCOUT_MIN = 40;           // score minimal pour être proposé
 const SCOUT_SEP = 150;          // m : distance minimale entre deux propositions
 const SCOUT_N = 10;             // propositions affichées
-const SCOUT_MARGIN = 5;         // m : marge exigée au plus ; une référence qui laisse davantage (grande paroi) n'en demande pas plus
+const SCOUT_MARGIN_T = [1, 5, 10]; // s : instants où la marge exigée se règle
+const SCOUT_MARGIN = 50;           // m : marge exigée par défaut à chacun de ces instants
 const SCOUT_DURS = [3, 5, 10];  // s : durées de vol comparables, au choix
 
 // --- Calculs (sans carte ni réseau, testés dans tests/scout.test.mjs) ---
@@ -52,14 +54,20 @@ function gridSampler(g) {
     return (z[k] * (1 - dx) + z[k + 1] * dx) * (1 - dy) + (z[k + g.nx] * (1 - dx) + z[k + g.nx + 1] * dx) * dy;
   };
 }
-// Marge exigée à chaque instant : celle de l'exit de référence, plafonnée à SCOUT_MARGIN. Un exit plus petit ou moins
-// raide que la référence passe donc tant que le vol reste au-dessus du relief ; et quand le modèle de terrain lisse
-// la paroi de référence (marge négative), la même tolérance s'applique aux points testés.
-const scoutNeed = ref => ref.map(v => v == null ? null : Math.min(v, SCOUT_MARGIN));
+// Marge exigée à chaque instant du vol : réglée à 1, 5 et 10 s, interpolée entre ces instants (0 m au départ)
+const scoutMargins = () => { const v = S.settings?.scoutMargins; return SCOUT_MARGIN_T.map((_, i) => Number.isFinite(v?.[i]) ? v[i] : SCOUT_MARGIN); };
+function scoutNeed(times, margins) {
+  const T = [0, ...SCOUT_MARGIN_T], V = [0, ...margins];
+  return times.map(t => {
+    if (t >= T[T.length - 1]) return V[V.length - 1];
+    let i = 1; while (t > T[i]) i++;
+    return V[i - 1] + (V[i] - V[i - 1]) * (t - T[i - 1]) / (T[i] - T[i - 1]);
+  });
+}
 // Parcourt les points de la zone (rangées j0 à j1 de la grille) ; garde pour chacun sa meilleure direction.
 // m = { grid, zone: [i0, j0, i1, j1] (indices de grille), paths: [{ dir, path }], ref: marges de la référence }
 function scoutRows(m, j0, j1, out = []) {
-  const need = scoutNeed(m.ref), z = gridSampler(m.grid), g = m.grid, [i0, , i1] = m.zone, every = Math.max(1, Math.round((m.step || SCOUT_STEP) / g.G));
+  const need = m.need, z = gridSampler(m.grid), g = m.grid, [i0, , i1] = m.zone, every = Math.max(1, Math.round((m.step || SCOUT_STEP) / g.G));
   for (let j = j0; j < j1; j += every) for (let i = i0; i < i1; i += every) {
     const x = i * g.G, y = j * g.G, z0 = g.z[j * g.nx + i];
     let best = null;
@@ -99,7 +107,7 @@ const scoutPaths = head => { const ax = scoutAxis(head); return Array.from({ len
 async function demSampler(s, w, n, e) {
   const N = 2 ** DEM_Z, tx = lon => (lon + 180) / 360 * N, ty = lat => { const sn = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * N; };
   const x0 = Math.floor(tx(w)), x1 = Math.floor(tx(e)), y0 = Math.floor(ty(n)), y1 = Math.floor(ty(s));
-  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 16) throw new Error('zone');
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) throw new Error('zone');
   const tiles = new Map(), jobs = [];
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(demTile(x, y).then(d => tiles.set(x + '/' + y, d)));
   await Promise.all(jobs);
@@ -162,7 +170,11 @@ async function scoutRun() {
     SC.ref = scoutClear(scoutPath(head, 0), rz, R, R, rz(R, R));
     SC.src = [...new Set([grid.src, rg.src])].join(', ');
     if (seq !== SC.seq) return;
-    const m = { grid, step: G, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref };
+    const m = { grid, step: Math.max(wM, hM) > SCOUT_FINE ? 10 : G, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref, need: SC.need = scoutNeed(head.filter(h => h[0] > 0).map(h => h[0]), scoutMargins()) };
+    // relief grossier (Terrarium) : les parois y sont lissées en pentes et aucune marge réelle n'apparaît ;
+    // la marge exigée ne dépasse alors pas celle mesurée, sur le même relief, à l'exit de référence
+    SC.coarse = !grid.fine;
+    if (SC.coarse) m.need = SC.need = SC.need.map((v, k) => SC.ref[k] == null ? v : Math.min(v, SC.ref[k]));
     // calcul par paquets de rangées : la carte reste fluide et l'avancement s'affiche
     const found = [], [, j0, , j1] = m.zone, chunk = 6;
     for (let j = j0; j < j1; j += chunk) {
@@ -214,27 +226,28 @@ function scoutPanel(msg) {
   let body;
   if (msg) body = `<p class="small muted" style="margin:8px 0 0">${esc(msg)}</p>`;
   else if (!r) body = `<p style="margin:6px 0 0">${t('Cadre la zone à explorer sur la carte (moins de {n} km de côté), puis lance la recherche.', { n: SCOUT_MAX / 1000 })}</p>`;
-  else if (!r.length) body = `<p style="margin:6px 0 0">${t('Aucun point de cette zone ne laisse le vol au-dessus du relief pendant les {s} premières secondes.', { s: SC.dur })}</p>`;
+  else if (!r.length) body = `<p style="margin:6px 0 0">${t('Aucun point de cette zone ne laisse la marge exigée sous le vol pendant les {s} premières secondes.', { s: SC.dur })}</p>`;
   else {
     const info = x => [fr(Math.round(x.score)) + ' %', fr(Math.round(x.z0)) + ' m', t('vers {d}', { d: compass(x.dir) }), x.known ? t('exit connu : {n}', { n: x.known.n }) : null].filter(Boolean).join(' · ');
     body = `<div class="chips" style="margin-top:8px">${r.map((x, i) => `<button class="chip" data-act="scoutSel" data-v="${i}" aria-pressed="${i === SC.sel}">${i + 1}. ${fr(Math.round(x.score))} %</button>`).join('')}</div>
-      ${c.weak ? `<div class="small" style="color:var(--orange)">${t('Aucun point ne convient vraiment : voici le moins mauvais. Essaie une durée plus courte.')}</div>` : ''}
+      ${c.weak ? `<div class="small" style="color:var(--orange)">${t('Aucun point ne convient vraiment : voici le moins mauvais. Essaie une durée plus courte ou des marges plus faibles.')}</div>` : ''}
       <div class="small"><b>${SC.sel + 1}.</b> ${esc(info(c))}</div>
       <canvas id="cScout" style="width:100%;height:96px;margin-top:4px"></canvas>
-      <div class="small muted"><span style="color:#FFAB40">■</span> ${t('marge sous le vol ici')} <span style="color:var(--muted)">■</span> ${t('marge à l’exit de référence')} · ${t('au moins {m} m exigés', { m: SCOUT_MARGIN })} · ${t('relief {src}', { src: SC.src })}</div>
+      <div class="small muted"><span style="color:#FFAB40">■</span> ${t('marge sous le vol ici')} <span style="color:var(--muted)">■</span> ${t('marge à l’exit de référence')} · <span style="color:var(--red)">■</span> ${t('marge exigée')}${SC.coarse ? ` (${t('relief grossier : limitée à celle de l’exit de référence')})` : ''} · ${t('relief {src}', { src: SC.src })}</div>
       <div class="row wrap" style="margin-top:8px"><button class="btn primary" data-act="scoutDrape">${t('Plaquer le vol ici')}</button><button class="btn" data-act="scoutAdd">${t('Ajouter comme exit')}</button></div>`;
   }
   $('#sheet').innerHTML = `<div class="sheet-in">
     <div class="row" style="align-items:center"><div style="flex:1;min-width:0"><b>${t('Chercher des exits')}</b>
     <span class="muted small">${esc([e?.n || j.exitName, j.date].filter(Boolean).join(' · '))}</span></div>
     <button class="iconbtn" data-act="scoutClose" aria-label="${t('Fermer')}">✕</button></div>
-    <div class="chips" style="margin-top:6px"><span class="small muted" style="align-self:center">${t('Début du vol comparé')}</span>${SCOUT_DURS.map(d => `<button class="chip" data-act="scoutDur" data-v="${d}" aria-pressed="${SC.dur === d}">${d} s</button>`).join('')}</div>${body}
+    <div class="chips" style="margin-top:6px"><span class="small muted" style="align-self:center">${t('Début du vol comparé')}</span>${SCOUT_DURS.map(d => `<button class="chip" data-act="scoutDur" data-v="${d}" aria-pressed="${SC.dur === d}">${d} s</button>`).join('')}</div>
+    <div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><span class="small muted">${t('Marge exigée')}</span>${scoutMargins().map((v, i) => `<label class="small" style="white-space:nowrap">${SCOUT_MARGIN_T[i]} s <input type="number" step="5" data-scout-margin="${i}" value="${v}" style="width:52px;min-width:0;padding:2px 4px;font-size:14px"> m</label>`).join('')}</div>${body}
     ${msg ? '' : `<div class="row wrap" style="margin-top:8px"><button class="btn ${r ? '' : 'primary'}" data-act="scoutRun">${t(r ? 'Chercher dans la zone visible' : 'Chercher ici')}</button></div>`}</div>`;
   $('#sheet').hidden = false;
   if (c) {
     const x = SC.head.filter(h => h[0] > 0).map(h => h[0]);
     makeChart($('#cScout'), { x, noCursor: true, xFmt: v => fr(v) + ' s',
-      series: [{ x, y: SC.ref, color: '--muted', width: 2 }, { x, y: c.clear, color: '--c-alt', width: 2.5 }] }).draw();
+      series: [{ x, y: SC.need, color: '--red', width: 1.5, dash: [5, 4] }, { x, y: SC.ref, color: '--muted', width: 2 }, { x, y: c.clear, color: '--c-alt', width: 2.5 }] }).draw();
   }
 }
 function clearScoutLayer() { if (SC.layer) { M.map.removeLayer(SC.layer); SC.layer = null; } }
@@ -248,3 +261,11 @@ const scoutActs = {
   scoutAdd: () => { const c = SC.res[SC.sel]; clearScout(); closeSheet(); addExitAt(c.ll[0], c.ll[1], Math.round(c.z0)); },
   scoutClose: () => { clearScout(); closeSheet(); },
 };
+// Marges exigées : gardées dans les réglages, la recherche est relancée si elle a déjà donné un résultat
+document.addEventListener('change', e => {
+  const i = e.target.dataset?.scoutMargin; if (i == null) return;
+  const v = parseFloat(e.target.value), m = scoutMargins();
+  if (!Number.isFinite(v) || v === m[+i]) return;
+  m[+i] = v; S.settings.scoutMargins = m; saveSettings();
+  setTimeout(() => { if (SC.res) scoutRun(); else scoutPanel(); });
+});
