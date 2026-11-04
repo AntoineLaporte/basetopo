@@ -175,5 +175,8 @@ const EN = {
   'Cadre la zone à explorer sur la carte (moins de {n} km de côté), puis lance la recherche.': 'Frame the area to explore on the map (less than {n} km across), then start the search.',
   'Aucun point de cette zone ne laisse autant de marge que l’exit de référence pendant les {s} premières secondes.': 'No point in this area leaves as much clearance as the reference exit during the first {s} seconds.',
   'vers {d}': 'towards {d}', 'exit connu : {n}': 'known exit: {n}', 'marge sous le vol ici': 'clearance under the flight here', 'marge à l’exit de référence': 'clearance at the reference exit',
+  'Aucun point de cette zone ne laisse le vol au-dessus du relief pendant les {s} premières secondes.': 'No point in this area keeps the flight above the terrain during the first {s} seconds.',
+  'Aucun point ne convient vraiment : voici le moins mauvais. Essaie une durée plus courte.': 'No point really fits: here is the least bad one. Try a shorter duration.',
+  'Début du vol comparé': 'Flight start compared', 'au moins {m} m exigés': 'at least {m} m required',
   'Plaquer le vol ici': 'Drape the flight here', '{s} premières secondes': 'first {s} seconds', 'Chercher dans la zone visible': 'Search the visible area', 'Chercher ici': 'Search here',
 };

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const src = f => fs.readFileSync(new URL(`../public/js/${f}`, import.meta.url), 'utf8');
 const ctx = { console, navigator: {}, document: {}, location: { hostname: 'localhost' } };
 vm.runInNewContext(src('core.js') + src('i18n.js') + src('jumps.js') + src('scout.js')
-  + ';this.X = { scoutRows, scoutPick, scoutPaths, scoutPath, scoutClear, scoutScore, gridSampler, scoutAxis, analyse: analyseTrack, parse: parseFlySight };', ctx);
+  + ';this.X = { scoutNeed, scoutRows, scoutPick, scoutPaths, scoutPath, scoutClear, scoutScore, gridSampler, scoutAxis, analyse: analyseTrack, parse: parseFlySight };', ctx);
 const X = ctx.X;
 
 // Début de vol BASE : chute libre vers l'est, 3 m/s d'avance ; 10 s, toutes les 0,5 s
@@ -62,4 +62,19 @@ test('la trace FlySight fournit la courbe des 10 premières secondes', () => {
   assert.ok(Math.abs(hd[20][2] - 40) < 3, `avance ${hd[20][2]} m`);
   assert.ok(hd[20][3] < -350 && hd[20][3] > -500, `hauteur ${hd[20][3]} m`);
   assert.ok(Math.abs(X.scoutAxis(hd)) < 5 || Math.abs(X.scoutAxis(hd) - 360) < 5, 'vers le nord');
+});
+
+test('un exit plus petit que la référence passe tant que le vol reste au-dessus du relief', () => {
+  // référence : grande paroi verticale (relief précis), marge très positive ; vol : 3 s de chute puis voile (8 m/s, -5 m/s)
+  const hd = Array.from({ length: 21 }, (_, k) => { const t = k / 2, f = Math.min(t, 3); return [t, 3 * f + 8 * Math.max(0, t - 3), 0, -4.9 * f * f - 5 * Math.max(0, t - 3)]; });
+  const G = 5, nx = 241, ny = 81, mk = f => { const z = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = f(i * G); return { G, nx, ny, z }; };
+  const big = mk(x => x < 400 ? 1000 : 0);                                     // paroi de 1000 m
+  const small = mk(x => x < 400 ? 500 : x < 405 ? 500 - (x - 400) * 30 : 350 - (x - 405) * 0.3); // 150 m puis pente douce
+  const zb = X.gridSampler(big), ref = X.scoutClear(X.scoutPath(hd, 0), zb, 395, 200, zb(395, 200));
+  assert.ok(Math.min(...ref.slice(4)) > 30, 'la référence laisse beaucoup de marge');
+  assert.ok(X.scoutNeed(ref).every(v => v <= 5));
+  const m = { grid: small, step: 5, zone: [40, 20, 200, 60], paths: X.scoutPaths(hd), ref };
+  const best = X.scoutPick(X.scoutRows(m, 20, 60));
+  assert.ok(best.length && best[0].score > 90, `score ${best[0]?.score}`);
+  assert.ok(best[0].x >= 390 && best[0].x <= 405 && best[0].dir >= 60 && best[0].dir <= 120, `x ${best[0].x}, ${best[0].dir}°`);
 });
