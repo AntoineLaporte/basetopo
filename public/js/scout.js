@@ -1,12 +1,13 @@
 // ===== Chercher des exits avec un vol de référence =====
 // On prend les 10 premières secondes d'un vol du carnet (courbe de référence : position et hauteur depuis l'exit),
 // puis, sur la zone visible de la carte, on pose ce début de vol depuis chaque point du relief et dans chaque direction.
-// À chaque instant on mesure la marge entre la trajectoire et le terrain (modèle de terrain Terrarium ~30 m).
+// À chaque instant on mesure la marge entre la trajectoire et le terrain (relief national en France, Suisse et Norvège,
+// voir dem.js ; Terrarium ~30 m ailleurs).
 // La même mesure est faite sur l'exit réel du vol de référence : un point est « probable » quand sa marge n'est
 // jamais plus faible que celle de l'exit de référence. Comparer à la référence, et non à une marge absolue, compense
 // le lissage des falaises par le modèle de terrain (une paroi verticale y apparaît comme une pente).
 const SCOUT_DIRS = 24;          // directions testées (tous les 15°)
-const SCOUT_STEP = 10;          // m : maille des points testés (celle de la grille de terrain)
+const SCOUT_STEP = 10;          // m : maille des points testés par défaut (la grille de terrain en donne une plus fine)
 const SCOUT_MAX = 4000;         // m : côté maximal de la zone
 const SCOUT_CUT = 40;           // m : manque de marge au-delà duquel une direction est abandonnée
 const SCOUT_SIGMA = 10;         // m : écart (moyenne quadratique du manque de marge) qui fait tomber le score à 37 %
@@ -52,7 +53,7 @@ function gridSampler(g) {
 // Parcourt les points de la zone (rangées j0 à j1 de la grille) ; garde pour chacun sa meilleure direction.
 // m = { grid, zone: [i0, j0, i1, j1] (indices de grille), paths: [{ dir, path }], ref: marges de la référence }
 function scoutRows(m, j0, j1, out = []) {
-  const z = gridSampler(m.grid), g = m.grid, [i0, , i1] = m.zone, every = Math.max(1, Math.round(SCOUT_STEP / g.G));
+  const z = gridSampler(m.grid), g = m.grid, [i0, , i1] = m.zone, every = Math.max(1, Math.round((m.step || SCOUT_STEP) / g.G));
   for (let j = j0; j < j1; j += every) for (let i = i0; i < i1; i += every) {
     const x = i * g.G, y = j * g.G, z0 = g.z[j * g.nx + i];
     let best = null;
@@ -101,14 +102,16 @@ async function demSampler(s, w, n, e) {
     return (px(X, Y) * (1 - dx) + px(X + 1, Y) * dx) * (1 - dy) + (px(X, Y + 1) * (1 - dx) + px(X + 1, Y + 1) * dx) * dy;
   };
 }
-// Grille en mètres autour d'un coin sud-ouest o, avec une marge pour la trajectoire
-async function demGrid(o, wM, hM, G) {
-  const nx = Math.ceil(wM / G) + 1, ny = Math.ceil(hM / G) + 1, k = 111320 * Math.cos(o.lat * Math.PI / 180);
-  const zAt = await demSampler(o.lat - .001, o.lng - .001, o.lat + hM / 111320 + .001, o.lng + wM / k + .001);
+// Grille en mètres autour d'un coin sud-ouest o, avec une marge pour la trajectoire.
+// Relief national (dem.js) si possible, maille 5 m ; sinon Terrarium, maille 10 m.
+async function demGrid(o, wM, hM) {
+  const k = 111320 * Math.cos(o.lat * Math.PI / 180);
+  const { zAt, src, fine } = await demZone(o.lat - .0005, o.lng - .0005, o.lat + hM / 111320 + .0005, o.lng + wM / k + .0005);
+  const G = fine ? 5 : 10, nx = Math.ceil(wM / G) + 1, ny = Math.ceil(hM / G) + 1;
   const z = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = zAt(o.lat + j * G / 111320, o.lng + i * G / k);
   if (z.some(v => !Number.isFinite(v))) throw new Error('dem');
-  return { G, nx, ny, z, o };
+  return { G, nx, ny, z, o, src };
 }
 
 // --- Écran : panneau en bas de la carte, propositions numérotées ---
@@ -138,20 +141,19 @@ async function scoutRun() {
   clearScoutLayer(); SC.res = null; SC.box = b;
   SC.layer = L.layerGroup([L.rectangle(b, { color: '#fff', weight: 1.5, dashArray: '6 6', fill: false, interactive: false })]).addTo(M.map);
   scoutPanel(t('Chargement du relief…'));
-  const head = SC.head, R = Math.max(...head.map(h => Math.hypot(h[1], h[2]))) + 30, G = 10;
+  const head = SC.head, R = Math.max(...head.map(h => Math.hypot(h[1], h[2]))) + 30;
   try {
     // référence : la marge sous le vol depuis son propre exit, sur le même modèle de terrain
     const e0 = { lat: SC.j.track.a, lng: SC.j.track.o }, k0 = 111320 * Math.cos(e0.lat * Math.PI / 180);
-    const rg = await demGrid({ lat: e0.lat - R / 111320, lng: e0.lng - R / k0 }, 2 * R, 2 * R, G), rz = gridSampler(rg);
-    const ax = scoutAxis(head);
+    const rg = await demGrid({ lat: e0.lat - R / 111320, lng: e0.lng - R / k0 }, 2 * R, 2 * R), rz = gridSampler(rg);
     SC.ref = scoutClear(scoutPath(head, 0), rz, R, R, rz(R, R));
-    SC.refDir = ax;
     if (seq !== SC.seq) return;
-    const o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k }, grid = await demGrid(o, wM + 2 * R, hM + 2 * R, G);
+    const o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k }, grid = await demGrid(o, wM + 2 * R, hM + 2 * R), G = grid.G;
+    SC.src = [...new Set([grid.src, rg.src])].join(', ');
     if (seq !== SC.seq) return;
-    const m = { grid, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref };
+    const m = { grid, step: G, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref };
     // calcul par paquets de rangées : la carte reste fluide et l'avancement s'affiche
-    const found = [], [, j0, , j1] = m.zone, chunk = 6 * Math.max(1, Math.round(SCOUT_STEP / G));
+    const found = [], [, j0, , j1] = m.zone, chunk = 6;
     for (let j = j0; j < j1; j += chunk) {
       scoutRows(m, j, Math.min(j1, j + chunk), found);
       scoutPanel(t('Recherche… {p} %', { p: Math.round((j - j0) / (j1 - j0) * 100) }));
@@ -205,7 +207,7 @@ function scoutPanel(msg) {
     body = `<div class="chips" style="margin-top:8px">${r.map((x, i) => `<button class="chip" data-act="scoutSel" data-v="${i}" aria-pressed="${i === SC.sel}">${i + 1}. ${fr(Math.round(x.score))} %</button>`).join('')}</div>
       <div class="small"><b>${SC.sel + 1}.</b> ${esc(info(c))}</div>
       <canvas id="cScout" style="width:100%;height:96px;margin-top:4px"></canvas>
-      <div class="small muted"><span style="color:#FFAB40">■</span> ${t('marge sous le vol ici')} <span style="color:var(--muted)">■</span> ${t('marge à l’exit de référence')} · ${t('relief {src}', { src: 'Terrarium ~30 m' })}</div>
+      <div class="small muted"><span style="color:#FFAB40">■</span> ${t('marge sous le vol ici')} <span style="color:var(--muted)">■</span> ${t('marge à l’exit de référence')} · ${t('relief {src}', { src: SC.src })}</div>
       <div class="row wrap" style="margin-top:8px"><button class="btn primary" data-act="scoutDrape">${t('Plaquer le vol ici')}</button><button class="btn" data-act="scoutAdd">${t('Ajouter comme exit')}</button></div>`;
   }
   $('#sheet').innerHTML = `<div class="sheet-in">

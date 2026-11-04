@@ -22,7 +22,7 @@ function keysOf(code) {
 
 test("chaque texte de l'interface a sa traduction anglaise", () => {
   const missing = [];
-  for (const f of ['core.js', 'parts.js', 'map.js', 'weather.js', 'jumps.js', 'drape.js', 'scout.js', 'views.js', 'i18n.js'])
+  for (const f of ['core.js', 'parts.js', 'map.js', 'weather.js', 'jumps.js', 'drape.js', 'dem.js', 'scout.js', 'views.js', 'i18n.js'])
     for (const k of keysOf(src(f))) if (!(k in ctx.EN)) missing.push(`${f}: ${k}`);
   assert.deepEqual(missing, []);
 });
