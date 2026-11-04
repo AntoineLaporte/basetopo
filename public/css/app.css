@@ -225,3 +225,6 @@ table.wx tr.now td { background:var(--surface2); }
 .drape-end.on i { transform:scale(1.5); }
 .grip { position:sticky; top:-14px; z-index:1; margin:-14px -14px 2px; padding:7px 0 9px; display:flex; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--surface); }
 .grip i { width:42px; height:5px; border-radius:3px; background:var(--muted); opacity:.6; }
+/* Chercher des exits : propositions numérotées */
+.scout-pin i { display:grid; place-items:center; width:100%; height:100%; box-sizing:border-box; border-radius:50%; background:#263238; color:#fff; border:2px solid #fff; font:700 13px var(--font-num); font-style:normal; box-shadow:0 1px 6px rgba(0,0,0,.5); }
+.scout-pin.on i { background:#FFAB40; color:#263238; }

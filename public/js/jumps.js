@@ -100,7 +100,7 @@ function analyseTrack(p) {
   for (let i = ex; i <= (pull ?? land); i++) { if (p[i].v > vmax) vmax = p[i].v; if (p[i].st > smax) smax = p[i].st; const x = finesseAt(p[i]); if (x != null) g.push(x); }
   const last = pts[pts.length - 1];
   return {
-    t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts, geo,
+    t0: new Date(e.t).toISOString(), a: +e.a.toFixed(6), o: +e.o.toFixed(6), pts, geo, head: trackHead(p, ex, land),
     span: [e.t - JUMP_MARGIN_MS, p[land].t + JUMP_MARGIN_MS],
     stats: {
       ff: pull != null ? sec(pull) : null, arc: sec(arc), vmax: Math.round(vmax * 3.6), smax: Math.round(smax * 3.6), dist: Math.round(last[0]), drop: Math.round(-last[1]), dur: Math.round((p[land].t - e.t) / 1000),
@@ -111,8 +111,21 @@ function analyseTrack(p) {
     },
   };
 }
+// Début du vol (HEAD_S secondes après l'exit), toutes les 0,5 s : [t, est, nord, hauteur] en m depuis l'exit.
+// Sert de courbe de référence à la recherche d'exits (scout.js).
+const HEAD_S = 10;
+function trackHead(p, ex, end) {
+  const e = p[ex], k = Math.cos(e.a * Math.PI / 180) * 111320, out = [];
+  for (let s = 0, i = ex; s <= HEAD_S + 1e-9; s += 0.5) {
+    while (i < end && p[i + 1].t - e.t <= s * 1000) i++;
+    if (p[i].t - e.t < s * 1000 - 600) break; // plus de points (posé ou trou) : la courbe s'arrête là
+    const r = x => Math.round(x * 10) / 10;
+    out.push([s, r((p[i].o - e.o) * k), r((p[i].a - e.a) * 111320), r(p[i].h - e.h)]);
+  }
+  return out;
+}
 // Version de l'analyse : quand elle change, les traces dont le fichier est gardé sont réanalysées à l'ouverture
-const TRACK_V = 3;
+const TRACK_V = 4;
 // Partie gardée du fichier : 10 s avant l'exit (assez de points calmes pour retrouver l'exit à la relecture)
 // jusqu'à 10 s après le posé ; la montée, l'attente et la marche sont retirées.
 const JUMP_MARGIN_MS = 10000;
@@ -232,7 +245,7 @@ function viewJump(id) {
       ${topViewHtml(j)}
       <p class="small muted" style="margin-top:-4px">${t("Trajectoire FlySight (orange) : distance horizontale et hauteur depuis l'exit. En gris, le terrain des tableaux laser connus pour cet exit ; en vert, la ligne de plané à ta finesse.")} ${t("Points : A = début de l'arc, O = ouverture.")}</p>`
     : `<p class="muted">${t('Pas de trace pour ce saut.')}</p><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="jumpTrack" data-id="${j.id}">${t('Importer une trace FlySight')}</label>`}
-    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpMap" data-id="${j.id}">${t('Voir sur la carte')}</button>${topViewOk(j) ? `<button class="btn" data-act="drape" data-id="${j.id}">${t('Plaquer sur la carte')}</button>` : ''}<span id="jumpDl"></span><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
+    <div class="row wrap" style="margin-top:24px"><button class="btn" data-act="jumpMap" data-id="${j.id}">${t('Voir sur la carte')}</button>${topViewOk(j) ? `<button class="btn" data-act="drape" data-id="${j.id}">${t('Plaquer sur la carte')}</button><button class="btn" data-act="scout" data-id="${j.id}">${t('Chercher des exits')}</button>` : ''}<span id="jumpDl"></span><button class="btn" data-act="jumpEdit" data-id="${j.id}">${t('Modifier')}</button>${s ? `<button class="btn" data-act="jumpDropTrack" data-id="${j.id}">${t('Retirer la trace')}</button>` : ''}<button class="btn danger" data-act="jumpDel" data-id="${j.id}">${t('Supprimer ce saut')}</button></div>`;
 }
 // Statut de la trace : validée ou non (raisons), et avertissements de qualité GPS
 const ISSUE_TXT = { few: 'Moins de 50 points GPS', noExit: "Exit non détecté : départ pris au point le plus haut", noPull: "Pas assez de points après l'exit pour trouver l'ouverture", short: "Moins de 5 s entre l'exit et l'ouverture" };

@@ -13,6 +13,10 @@ Un seul Worker Cloudflare :
 
 Carnet de sauts, traces FlySight et plané : `public/js/jumps.js`, tout reste sur l'appareil (IndexedDB, sauvegarde exportée).
 
+Chercher des exits (`public/js/scout.js`) : depuis la fiche d'un saut avec une trace validée, les 10 premières secondes du vol servent de courbe de référence.
+Sur la zone visible de la carte (4 km de côté au plus), ce début de vol est posé depuis chaque point du relief (maille 10 m, 24 directions)
+et la marge entre trajectoire et terrain (tuiles Terrarium) est comparée à celle mesurée sur l'exit réel du vol. Les 10 meilleurs points sont proposés.
+
 L'interface existe en français et en anglais (Réglages > Langue) ; les textes sont dans `public/js/i18n.js`.
 
 Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle reste dans le navigateur de chaque utilisateur.

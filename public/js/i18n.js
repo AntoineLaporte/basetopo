@@ -170,4 +170,10 @@ const EN = {
   'Bruine faible': 'Light drizzle', 'Bruine': 'Drizzle', 'Bruine forte': 'Heavy drizzle', 'Bruine verglaçante': 'Freezing drizzle', 'Pluie faible': 'Light rain', 'Pluie forte': 'Heavy rain',
   'Pluie verglaçante': 'Freezing rain', 'Neige faible': 'Light snow', 'Neige': 'Snow', 'Neige forte': 'Heavy snow', 'Grains de neige': 'Snow grains', 'Averses faibles': 'Light showers',
   'Averses': 'Showers', 'Averses violentes': 'Violent showers', 'Averses de neige': 'Snow showers', 'Averses de neige fortes': 'Heavy snow showers', 'Orage': 'Thunderstorm', 'Orage avec grêle': 'Thunderstorm with hail',
+  'Chercher des exits': 'Find exits', 'Réimporte la trace de ce saut pour chercher des exits': 'Re-import this jump\'s track to find exits', 'Trace trop courte après l’exit': 'Track too short after the exit',
+  'Zoome davantage : la zone doit faire moins de {n} km de côté': 'Zoom in: the area must be less than {n} km across', 'Chargement du relief…': 'Loading terrain…', 'Recherche… {p} %': 'Searching… {p} %',
+  'Cadre la zone à explorer sur la carte (moins de {n} km de côté), puis lance la recherche.': 'Frame the area to explore on the map (less than {n} km across), then start the search.',
+  'Aucun point de cette zone ne laisse autant de marge que l’exit de référence pendant les {s} premières secondes.': 'No point in this area leaves as much clearance as the reference exit during the first {s} seconds.',
+  'vers {d}': 'towards {d}', 'exit connu : {n}': 'known exit: {n}', 'marge sous le vol ici': 'clearance under the flight here', 'marge à l’exit de référence': 'clearance at the reference exit',
+  'Plaquer le vol ici': 'Drape the flight here', '{s} premières secondes': 'first {s} seconds', 'Chercher dans la zone visible': 'Search the visible area', 'Chercher ici': 'Search here',
 };
