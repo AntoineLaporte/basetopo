@@ -179,5 +179,7 @@ const EN = {
   'Aucun point ne convient vraiment : voici le moins mauvais. Essaie une durée plus courte ou des marges plus faibles.': 'No point really fits: here is the least bad one. Try a shorter duration or smaller clearances.',
   'Début du vol comparé': 'Flight start compared', 'au moins {m} m exigés': 'at least {m} m required',
   'relief grossier : limitée à celle de l’exit de référence': 'coarse terrain: capped at the reference exit’s', 'Marge exigée': 'Required clearance', 'marge exigée': 'required clearance',
+  'Hauteur au-dessus du sol': 'Height above ground', 'vol': 'flight', 'sol sous le vol': 'ground below the flight', 'hauteur minimale exigée': 'minimum required height',
+  'Relief à ~30 m : les parois y sont lissées en pentes, de vraies falaises peuvent ne pas ressortir.': 'Terrain at ~30 m: cliffs are smoothed into slopes, real cliffs may not show up.',
   'Plaquer le vol ici': 'Drape the flight here', '{s} premières secondes': 'first {s} seconds', 'Chercher dans la zone visible': 'Search the visible area', 'Chercher ici': 'Search here',
 };

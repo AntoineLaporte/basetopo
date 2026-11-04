@@ -3,9 +3,9 @@
 // puis, sur la zone visible de la carte, on pose ce début de vol depuis chaque point du relief et dans chaque direction.
 // À chaque instant on mesure la marge entre la trajectoire et le terrain (relief national en France, Suisse et Norvège,
 // voir dem.js ; Terrarium ~30 m ailleurs).
-// Un point est « probable » quand la marge reste au moins égale aux marges choisies à 1, 5 et 10 s (50 m par défaut,
-// interpolées entre ces instants, voir scoutNeed). La marge mesurée sur l'exit réel du vol de référence est affichée
-// en comparaison et départage, à score égal, les reliefs qui lui ressemblent le plus.
+// Marge = hauteur du pilote au-dessus du sol juste en dessous de lui. Un point est « probable » quand elle reste au moins
+// égale aux marges choisies à 1, 5 et 10 s (50 m par défaut, interpolées entre ces instants, voir scoutNeed).
+// La marge mesurée sur l'exit réel du vol de référence départage, à score égal, les reliefs qui lui ressemblent le plus.
 const SCOUT_DIRS = 24;          // directions testées (tous les 15°)
 const SCOUT_STEP = 10;          // m : maille des points testés par défaut (la grille de terrain en donne une plus fine)
 const SCOUT_MAX = 10000;        // m : côté maximal de la zone
@@ -171,10 +171,8 @@ async function scoutRun() {
     SC.src = [...new Set([grid.src, rg.src])].join(', ');
     if (seq !== SC.seq) return;
     const m = { grid, step: Math.max(wM, hM) > SCOUT_FINE ? 10 : G, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref, need: SC.need = scoutNeed(head.filter(h => h[0] > 0).map(h => h[0]), scoutMargins()) };
-    // relief grossier (Terrarium) : les parois y sont lissées en pentes et aucune marge réelle n'apparaît ;
-    // la marge exigée ne dépasse alors pas celle mesurée, sur le même relief, à l'exit de référence
+    // relief grossier (Terrarium) : les parois y sont lissées en pentes, le panneau le signale
     SC.coarse = !grid.fine;
-    if (SC.coarse) m.need = SC.need = SC.need.map((v, k) => SC.ref[k] == null ? v : Math.min(v, SC.ref[k]));
     // calcul par paquets de rangées : la carte reste fluide et l'avancement s'affiche
     const found = [], [, j0, , j1] = m.zone, chunk = 6;
     for (let j = j0; j < j1; j += chunk) {
@@ -232,10 +230,12 @@ function scoutPanel(msg) {
     body = `<div class="chips" style="margin-top:8px">${r.map((x, i) => `<button class="chip" data-act="scoutSel" data-v="${i}" aria-pressed="${i === SC.sel}">${i + 1}. ${fr(Math.round(x.score))} %</button>`).join('')}</div>
       ${c.weak ? `<div class="small" style="color:var(--orange)">${t('Aucun point ne convient vraiment : voici le moins mauvais. Essaie une durée plus courte ou des marges plus faibles.')}</div>` : ''}
       <div class="small"><b>${SC.sel + 1}.</b> ${esc(info(c))}</div>
-      <canvas id="cScout" style="width:100%;height:96px;margin-top:4px"></canvas>
-      <div class="small muted"><span style="color:#FFAB40">■</span> ${t('marge sous le vol ici')} <span style="color:var(--muted)">■</span> ${t('marge à l’exit de référence')} · <span style="color:var(--red)">■</span> ${t('marge exigée')}${SC.coarse ? ` (${t('relief grossier : limitée à celle de l’exit de référence')})` : ''} · ${t('relief {src}', { src: SC.src })}</div>
+      <div class="small">${t('Hauteur au-dessus du sol')} : ${SCOUT_MARGIN_T.filter(T => T <= SC.dur).map(T => { const k = SC.head.filter(h => h[0] > 0).findIndex(h => Math.abs(h[0] - T) < 1e-6); return k < 0 ? '' : `${T} s <b>${fr(Math.round(c.clear[k]))} m</b>`; }).filter(Boolean).join(' · ')}</div>
+      <canvas id="cScout" style="width:100%;height:150px;margin-top:4px"></canvas>
+      <div class="small muted"><span style="color:#FFAB40">■</span> ${t('vol')} <span style="color:var(--muted)">■</span> ${t('sol sous le vol')} <span style="color:var(--red)">■</span> ${t('hauteur minimale exigée')}· ${t('relief {src}', { src: SC.src })}</div>
       <div class="row wrap" style="margin-top:8px"><button class="btn primary" data-act="scoutDrape">${t('Plaquer le vol ici')}</button><button class="btn" data-act="scoutAdd">${t('Ajouter comme exit')}</button></div>`;
   }
+  if (r && SC.coarse) body += `<div class="small" style="color:var(--orange);margin-top:6px">${t('Relief à ~30 m : les parois y sont lissées en pentes, de vraies falaises peuvent ne pas ressortir.')}</div>`;
   $('#sheet').innerHTML = `<div class="sheet-in">
     <div class="row" style="align-items:center"><div style="flex:1;min-width:0"><b>${t('Chercher des exits')}</b>
     <span class="muted small">${esc([e?.n || j.exitName, j.date].filter(Boolean).join(' · '))}</span></div>
@@ -245,9 +245,14 @@ function scoutPanel(msg) {
     ${msg ? '' : `<div class="row wrap" style="margin-top:8px"><button class="btn ${r ? '' : 'primary'}" data-act="scoutRun">${t(r ? 'Chercher dans la zone visible' : 'Chercher ici')}</button></div>`}</div>`;
   $('#sheet').hidden = false;
   if (c) {
-    const x = SC.head.filter(h => h[0] > 0).map(h => h[0]);
-    makeChart($('#cScout'), { x, noCursor: true, xFmt: v => fr(v) + ' s',
-      series: [{ x, y: SC.need, color: '--red', width: 1.5, dash: [5, 4] }, { x, y: SC.ref, color: '--muted', width: 2 }, { x, y: c.clear, color: '--c-alt', width: 2.5 }] }).draw();
+    // profil : altitude du vol depuis l'exit (en haut à gauche), sol sous le vol et hauteur minimale exigée,
+    // en fonction de la distance horizontale parcourue
+    const h = SC.head.filter(q => q[0] > 0), x = [0, ...h.map(q => Math.hypot(q[1], q[2]))];
+    const fly = [c.z0, ...h.map(q => c.z0 + q[3])], ground = [c.z0, ...h.map((q, k) => c.z0 + q[3] - c.clear[k])];
+    const min = [c.z0, ...ground.slice(1).map((g, k) => g + SC.need[k])];
+    const dots = SCOUT_MARGIN_T.map(T => h.findIndex(q => Math.abs(q[0] - T) < 1e-6)).filter(k => k >= 0).map(k => ({ x: x[k + 1], y: fly[k + 1], color: '--c-alt', label: h[k][0] + ' s' }));
+    makeChart($('#cScout'), { x, monotonic: false, noCursor: true, xFmt: v => fr(v) + ' m', dots,
+      series: [{ x, y: ground, color: '--muted', fill: true }, { x, y: min, color: '--red', width: 1.5, dash: [5, 4] }, { x, y: fly, color: '--c-alt', width: 2.5 }] }).draw();
   }
 }
 function clearScoutLayer() { if (SC.layer) { M.map.removeLayer(SC.layer); SC.layer = null; } }
