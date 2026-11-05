@@ -260,6 +260,7 @@ const ACT = {
   topoDl: el => downloadTopos(el.dataset.v),
   topoStop: () => { if (S.ui.topoJob) S.ui.topoJob.stop = true; },
   export: () => exportBackup(),
+  logCsv: () => saveFile(`carnet-basetopo-${today()}.csv`, logCsv()),
   // Repart de zéro : nouvelle version de l'app depuis le serveur (les données perso et les morceaux de carte sont gardés)
   async forceUpdate() {
     if (!navigator.onLine) return toast(t('Pas de réseau'));
@@ -309,7 +310,8 @@ document.addEventListener('change', async e => {
     S.ui.listMax = 150; refreshMarkers(); render(); return;
   }
   if (t.dataset.file === 'backup') { const f = t.files[0]; t.value = ''; if (f) restoreBackup(f); return; }
-  if (t.dataset.file === 'flysight') { const f = t.files[0]; t.value = ''; if (f) importTrackToLog(f); return; }
+  if (t.dataset.file === 'logcsv') { const f = t.files[0]; t.value = ''; if (f) importLogCsv(f); return; }
+  if (t.dataset.file === 'flysight') { const fs = [...t.files]; t.value = ''; if (fs.length) importTracksToLog(fs); return; }
   if (t.dataset.file === 'jumpTrack') { const f = t.files[0], j = S.jumps.find(x => x.id === t.dataset.id); t.value = ''; if (f && j) { try { await attachTrack(j, f); await saveJump(j); render(); } catch (err) { toast(err.message); } } return; }
   if (t.dataset.glide) { const g = glide(), k = t.dataset.glide; g[k] = k === 'wind' ? t.checked : (+t.value > 0 ? +t.value : g[k]); S.settings.glide = g; saveSettings(); render(); return; }
   if (t.dataset.change === 'photo') { const files = [...t.files]; t.value = ''; addPhotos(t.dataset.owner, files); }

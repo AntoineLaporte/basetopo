@@ -194,13 +194,19 @@ function jumpsSection(id) {
 }
 
 // --- Carnet (onglet Mes exits) ---
+// Choix d'un dossier entier (carte SD FlySight) : ordinateurs et Android ; pas proposé sur iPhone/iPad, qui ne le gèrent pas
+const DIR_PICK = typeof document.createElement === 'function' && 'webkitdirectory' in document.createElement('input') && !/iPhone|iPad|iPod/.test(navigator.userAgent || '');
 function viewLog() {
   const js = [...S.jumps].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
   const exits = new Set(js.map(j => j.exitId || j.exitName)).size;
   let html = `<div class="counter"><span class="big num">${js.length}</span><span class="sub">${tn(js.length, '{n} saut noté', '{n} sauts notés')}<br>${tn(exits, 'sur {n} exit', 'sur {n} exits')}</span></div>
-    <div class="row wrap"><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" data-file="flysight">${t('Importer une trace FlySight')}</label>
+    <div class="row wrap"><label class="btn"><input type="file" class="vh" accept=".csv,text/csv" multiple data-file="flysight">${t('Importer des traces FlySight')}</label>
+      ${DIR_PICK ? `<label class="btn"><input type="file" class="vh" webkitdirectory multiple data-file="flysight">${t('Importer un dossier FlySight')}</label>` : ''}
+      <label class="btn"><input type="file" class="vh" accept=".csv,text/csv,.txt,text/plain,text/tab-separated-values" data-file="logcsv">${t('Importer un carnet (CSV)')}</label>
+      <button class="btn" data-act="logCsv">${t('Exporter le carnet (CSV)')}</button>
       <button class="btn" data-act="export">${t('Exporter une sauvegarde')}</button><label class="btn"><input type="file" class="vh" accept=".json,application/json" data-file="backup">${t('Restaurer une sauvegarde')}</label></div>
-    <p class="small muted">${t("La trace est lue sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement.")} ${t('La sauvegarde contient le carnet, tes favoris, notes et photos.')}</p>`;
+    ${S.ui.importMsg ? `<div class="note">${esc(S.ui.importMsg)}</div>` : ''}
+    <p class="small muted">${t("Les traces sont lues sur ton appareil : l'exit le plus proche du point de départ est choisi automatiquement. Tu peux en choisir plusieurs d'un coup ; les fichiers sans saut et les sauts déjà notés sont ignorés.")} ${t("Carnet CSV (tableur, autre appli) : une ligne par saut, avec au moins une colonne date ; colonnes reconnues : exit, lat, lon, type, gear (matériel), wind (vent), note. L'export CSV sert de modèle.")} ${t('La sauvegarde contient le carnet, tes favoris, notes et photos.')}</p>`;
   let month = '';
   for (const j of js) {
     const m = new Date(j.date).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
@@ -210,16 +216,151 @@ function viewLog() {
   if (!js.length) html += `<p class="muted">${t("Note tes sauts depuis la fiche d'un exit, ou importe une trace FlySight.")}</p>`;
   return html;
 }
-async function importTrackToLog(file) {
-  let read; try { read = await readTrack(file); } catch (e) { return toast(e.message); }
-  const tr = read.tr;
+// Exit de la base le plus proche du point de départ de la trace (à moins de 1,5 km)
+function nearestExit(tr) {
   const near = S.exits.map(e => ({ e, d: dist({ lat: tr.a, lon: tr.o }, e) })).sort((x, y) => x.d - y.d)[0];
-  const e = near && near.d < 1500 ? near.e : null;
+  return near && near.d < 1500 ? near.e : null;
+}
+// Même saut déjà dans le carnet : une trace dont l'exit est à moins de 5 s
+const isDupTrack = (tr, jumps = S.jumps) => jumps.some(j => j.track?.t0 && Math.abs(Date.parse(j.track.t0) - Date.parse(tr.t0)) < 5000);
+async function addTrackJump(read) {
+  const tr = read.tr, e = nearestExit(tr);
   const j = { id: uid('j'), exitId: e?.id || null, exitName: e?.n || null, a: tr.a, o: tr.o, date: tr.t0.slice(0, 10), type: '', gear: lastGear(), wind: '', note: '', track: tr };
   await DB.put('tracks', { id: j.id, name: read.name, text: read.text });
   await saveJump(j);
+  return { j, e };
+}
+async function importTrackToLog(file) {
+  let read; try { read = await readTrack(file); } catch (e) { return toast(e.message); }
+  if (isDupTrack(read.tr)) return toast(t('Ce saut est déjà dans le carnet'));
+  const { j, e } = await addTrackJump(read);
   toast(e ? t('Saut ajouté sur {n}', { n: e.n }) : t("Saut ajouté, sans exit de la base à moins de 1,5 km"));
   go('#/jump/' + j.id);
+}
+// Import de plusieurs fichiers d'un coup (sélection multiple ou dossier FlySight entier).
+// Sont écartés : les fichiers illisibles (SENSOR.CSV, RAW…), les traces sans exit détecté (allumage au sol, avion…)
+// et les sauts déjà dans le carnet. Les fichiers sont lus un par un pour ne pas saturer la mémoire du téléphone.
+async function importTracksToLog(files) {
+  files = [...files].filter(f => /\.csv$/i.test(f.name) || f.type === 'text/csv');
+  if (!files.length) return toast(t('Aucun fichier CSV dans la sélection'));
+  if (files.length === 1) return importTrackToLog(files[0]);
+  const n = { added: 0, dup: 0, noJump: 0, bad: 0 }, sorted = [...files].sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name));
+  for (let i = 0; i < sorted.length; i++) {
+    toast(t('Import : fichier {i} sur {n}…', { i: i + 1, n: sorted.length }));
+    let read; try { read = await readTrack(sorted[i]); } catch { n.bad++; continue; }
+    if (read.tr.stats.issues.includes('noExit')) { n.noJump++; continue; }
+    if (isDupTrack(read.tr)) { n.dup++; continue; }
+    try { await addTrackJump(read); n.added++; } catch { n.bad++; }
+  }
+  const skip = [n.dup && tn(n.dup, '{n} déjà dans le carnet', '{n} déjà dans le carnet'), n.noJump && tn(n.noJump, '{n} sans saut détecté', '{n} sans saut détecté'), n.bad && tn(n.bad, '{n} illisible', '{n} illisibles')].filter(Boolean);
+  const msg = tn(n.added, '{n} saut ajouté', '{n} sauts ajoutés') + (skip.length ? ' · ' + t('ignorés : {l}', { l: skip.join(', ') }) : '');
+  toast(msg); S.ui.importMsg = msg; render();
+}
+
+// --- Import d'un carnet tenu ailleurs (CSV : tableur, autre appli) : une ligne = un saut ---
+// Séparateur deviné (virgule, point-virgule ou tabulation), guillemets à la mode Excel.
+function parseCsv(text) {
+  text = String(text).replace(/^﻿/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const sep = [';', '\t', ','].map(c => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"') q = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Noms de colonnes reconnus (français, anglais, carnets courants) ; la première colonne qui correspond gagne
+const LOG_COLS = {
+  date: ['date', 'jour', 'day', 'jump date'],
+  exit: ['exit', 'exit name', 'objet', 'object', 'lieu', 'location', 'place', 'site', 'spot', 'nom', 'name'],
+  type: ['type', 'type de saut', 'jump type', 'discipline', 'config', 'configuration'],
+  gear: ['materiel', 'gear', 'equipment', 'equipement', 'voile', 'canopy', 'container', 'rig', 'wingsuit'],
+  wind: ['vent', 'wind', 'conditions', 'meteo', 'weather', 'vent et conditions'],
+  note: ['note', 'notes', 'commentaire', 'commentaires', 'comment', 'comments', 'remarque', 'remarques', 'description'],
+  lat: ['lat', 'latitude'], lon: ['lon', 'lng', 'long', 'longitude'],
+  height: ['hauteur', 'height', 'altitude', 'alt'], country: ['pays', 'country'],
+};
+function logColumns(header) {
+  const h = header.map(fold), out = {};
+  for (const [k, names] of Object.entries(LOG_COLS)) { const i = h.findIndex(x => names.includes(x)); if (i >= 0 && !Object.values(out).includes(i)) out[k] = i; }
+  return out;
+}
+// Dates : 2024-07-21, 21/07/2024, 21.07.24, 21-07-2024 (jour en premier, sauf si impossible), ou date Excel numérique
+function parseLogDate(s) {
+  s = String(s || '').trim(); let m;
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return ymd(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/))) {
+    let [d, mo, y] = [+m[1], +m[2], +m[3]]; if (y < 100) y += y > 70 ? 1900 : 2000;
+    if (mo > 12 && d <= 12) [d, mo] = [mo, d];
+    return ymd(y, mo, d);
+  }
+  if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5).toISOString().slice(0, 10);
+  return null;
+}
+function ymd(y, m, d) {
+  if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31 && y > 1900 && y < 2200)) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCDate() === d ? dt.toISOString().slice(0, 10) : null;
+}
+// Type : nom exact (français ou anglais) ou abréviation courante ; inconnu → null (gardé dans la note)
+const TYPE_ALIASES = { 'su': 'Slider up', 'sd': 'Slider down', 'so': 'Slider off', 'sl': 'Static line / PCA', 'pca': 'Static line / PCA', 'static line': 'Static line / PCA',
+  'ws': 'Wingsuit', 'wing': 'Wingsuit', 'track': 'Tracking', 'tracking suit': 'Tracking', 'slider on': 'Slider up', 'slider up': 'Slider up' };
+const logType = s => { const f = fold(s); if (!f) return ''; return TYPE_ALIASES[f] || JUMP_TYPES.find(x => fold(x) === f || fold(t(x)) === f) || null; };
+// Exit : par nom (exact, sans accents ni majuscules), sinon par coordonnées (exit de la base à moins de 1,5 km)
+function logExit(name, lat, lon) {
+  const f = fold(name);
+  if (f) { const e = S.exits.find(x => fold(x.n) === f); if (e) return e; }
+  if (Number.isFinite(lat) && Number.isFinite(lon)) return nearestExit({ a: lat, o: lon });
+  return null;
+}
+const num = s => { const n = parseFloat(String(s || '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const jumpKey = j => [j.date, j.exitId || fold(j.exitName), fold(j.note)].join('|');
+// Lignes du CSV → sauts à ajouter, plus le décompte des lignes écartées
+function readLogCsv(text, jumps = S.jumps) {
+  const rows = parseCsv(text);
+  if (rows.length < 2) throw new Error(t('Fichier vide ou sans en-tête'));
+  const c = logColumns(rows[0]);
+  if (c.date == null) throw new Error(t('Colonne « date » introuvable dans la première ligne'));
+  const seen = new Set(jumps.map(jumpKey)), out = [], skip = { date: 0, dup: 0 }, cell = (r, k) => c[k] == null ? '' : String(r[c[k]] ?? '').trim();
+  for (const r of rows.slice(1)) {
+    const date = parseLogDate(cell(r, 'date'));
+    if (!date) { skip.date++; continue; }
+    const lat = num(cell(r, 'lat')), lon = num(cell(r, 'lon')), name = cell(r, 'exit'), e = logExit(name, lat, lon);
+    const rawType = cell(r, 'type'), type = logType(rawType);
+    const extra = [type == null && rawType && `${t('Type')} : ${rawType}`, cell(r, 'height') && `${t('Hauteur')} : ${cell(r, 'height')}`, !e && cell(r, 'country') && `${t('Pays')} : ${cell(r, 'country')}`].filter(Boolean);
+    const j = { id: uid('j'), exitId: e?.id || null, exitName: e?.n || name || null, date, type: type || '', gear: cell(r, 'gear'), wind: cell(r, 'wind'),
+      note: [cell(r, 'note'), ...extra].filter(Boolean).join('\n') };
+    if (!e && lat != null && lon != null) { j.a = lat; j.o = lon; }
+    const k = jumpKey(j); if (seen.has(k)) { skip.dup++; continue; } seen.add(k);
+    out.push(j);
+  }
+  return { jumps: out, skip, cols: c };
+}
+async function importLogCsv(file) {
+  let r; try { r = readLogCsv(await file.text()); } catch (e) { return toast(t('Import impossible : {e}', { e: e.message })); }
+  const linked = r.jumps.filter(j => j.exitId).length;
+  if (!r.jumps.length) { const msg = t('Aucun nouveau saut dans ce fichier'); toast(msg); S.ui.importMsg = msg; return render(); }
+  const ok = await ask({ title: t('Importer le carnet'), ok: t('Importer'),
+    text: [tn(r.jumps.length, '{n} saut à ajouter', '{n} sauts à ajouter'), tn(linked, '{n} relié à un exit de la base', '{n} reliés à un exit de la base'),
+      r.skip.dup && tn(r.skip.dup, '{n} déjà dans le carnet', '{n} déjà dans le carnet'), r.skip.date && tn(r.skip.date, '{n} ligne sans date lisible', '{n} lignes sans date lisible')].filter(Boolean).join(' · ') });
+  if (!ok) return;
+  for (const j of r.jumps) await saveJump(j);
+  const msg = tn(r.jumps.length, '{n} saut ajouté', '{n} sauts ajoutés') + ' · ' + tn(linked, '{n} relié à un exit de la base', '{n} reliés à un exit de la base');
+  toast(msg); S.ui.importMsg = msg; render();
+}
+// Export du carnet en CSV (sert aussi de modèle pour l'import)
+const csvCell = v => /[";,\n\r]/.test(v = String(v ?? '')) ? `"${v.replace(/"/g, '""')}"` : v;
+function logCsv(jumps = S.jumps) {
+  const head = ['date', 'exit', 'lat', 'lon', 'type', 'gear', 'wind', 'note'];
+  const rows = [...jumps].sort((a, b) => a.date.localeCompare(b.date)).map(j => { const e = exitById(j.exitId);
+    return [j.date, e?.n || j.exitName || '', e?.a ?? j.a ?? '', e?.o ?? j.o ?? '', j.type, j.gear, j.wind, j.note]; });
+  return '﻿' + [head, ...rows].map(r => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
 }
 
 // --- Fiche d'un saut ---
