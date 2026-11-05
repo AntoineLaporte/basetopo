@@ -280,7 +280,6 @@ async function scoutRun() {
       return { ...c, ll, known: near && near.d < 150 ? near.e : null };
     });
     SC.sel = 0; scoutDraw(); scoutPanel();
-    if (SC.res.length) scoutFit(SC.res.map(c => c.ll));
   } catch (err) {
     if (seq === SC.seq) scoutPanel(err.message === 'zone' ? t('Zoome davantage : la zone doit faire moins de {n} km de côté', { n: SCOUT_MAX / 1000 }) : t('Relief indisponible (hors ligne ?)'));
   }
@@ -302,12 +301,12 @@ function scoutDraw() {
   });
   SC.layer = L.layerGroup(L1).addTo(M.map);
 }
-// recadre pour voir les propositions au-dessus du panneau
-function scoutFit(lls) {
-  const sz = M.map.getSize(), sh = $('#sheet').offsetHeight + 16, top = 90;
-  const vis = L.latLngBounds(M.map.containerPointToLatLng([20, top]), M.map.containerPointToLatLng([sz.x - 20, sz.y - sh]));
-  const b = L.latLngBounds(lls);
-  if (!vis.contains(b)) M.map.fitBounds(b, { paddingTopLeft: [40, top + 20], paddingBottomRight: [40, sh + 30], maxZoom: 16, animate: false });
+// sans changer le zoom (on reste dans la vue de la recherche) : décale la carte seulement si le point choisi
+// est caché sous le panneau ou hors de l'écran
+function scoutFit(ll) {
+  const sz = M.map.getSize(), sh = $('#sheet').offsetHeight + 16, top = 90, p = M.map.latLngToContainerPoint(ll);
+  const dx = p.x < 40 ? p.x - 40 : p.x > sz.x - 40 ? p.x - (sz.x - 40) : 0, dy = p.y < top + 20 ? p.y - top - 20 : p.y > sz.y - sh - 30 ? p.y - (sz.y - sh - 30) : 0;
+  if (dx || dy) M.map.panBy([dx, dy], { animate: true });
 }
 function scoutPanel(msg) {
   const j = SC.j, e = exitById(j.exitId), r = SC.res, c = r?.[SC.sel];
@@ -354,7 +353,7 @@ const scoutActs = {
   scout: el => startScout(el.dataset.id),
   scoutRun: () => scoutRun(),
   scoutDur: el => { SC.dur = +el.dataset.v; if (SC.res) scoutRun(); else scoutPanel(); },
-  scoutSel: el => { SC.sel = +el.dataset.v; scoutDraw(); scoutPanel(); scoutFit([SC.res[SC.sel].ll]); },
+  scoutSel: el => { SC.sel = +el.dataset.v; scoutDraw(); scoutPanel(); scoutFit(SC.res[SC.sel].ll); },
   scoutDrape: () => { const c = SC.res[SC.sel], id = SC.j.id; clearScout(); startDrape(id, c.ll); },
   scoutAdd: () => { const c = SC.res[SC.sel]; clearScout(); closeSheet(); addExitAt(c.ll[0], c.ll[1], Math.round(c.z0)); },
   scoutClose: () => { clearScout(); closeSheet(); },
