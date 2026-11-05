@@ -73,6 +73,16 @@ async function demNo(s, w, n, e, res = demRes(s, w, n, e, 2)) {
   const r = await readTiff(`https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=nhm_dtm_topo_25833&CRS=EPSG:25833&BBOX=${E0},${N0},${E1},${N1}&WIDTH=${W}&HEIGHT=${H}&FORMAT=GeoTIFF`);
   return (lat, lon) => { const [E, N] = toUtm33(lat, lon); return rasterAt(r, (E - E0) / (E1 - E0) * r.w, (N1 - N) / (N1 - N0) * r.h); };
 }
+// dalles déjà lues (recherche détaillée autour de plusieurs points proches : une dalle sert plusieurs fois)
+const chTiles = new Map();
+function chTile(href) {
+  if (!chTiles.has(href)) {
+    if (chTiles.size >= 40) chTiles.delete(chTiles.keys().next().value);
+    chTiles.set(href, readTiff(href).then(r => { const [x0, y0] = r.img.getOrigin(), [rx, ry] = r.img.getResolution(); return { ...r, x0, y0, rx, ry: Math.abs(ry) }; })
+      .catch(e => { chTiles.delete(href); throw e; }));
+  }
+  return chTiles.get(href);
+}
 const CH_MAX_TILES = 30; // dalles de 1 km² à 2 m : au-delà (zone de plus de ~5 km), Terrarium
 async function demCh(s, w, n, e) {
   const st = await fetch(`https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissalti3d/items?bbox=${demFmt(w)},${demFmt(s)},${demFmt(e)},${demFmt(n)}&limit=100`);
@@ -87,10 +97,7 @@ async function demCh(s, w, n, e) {
   }
   if (!best.size || best.size > CH_MAX_TILES) throw new Error('dem');
   const tiles = new Map();
-  await Promise.all([...best].map(async ([key, b]) => {
-    const r = await readTiff(b.href), [x0, y0] = r.img.getOrigin(), [rx, ry] = r.img.getResolution();
-    tiles.set(key, { ...r, x0, y0, rx, ry: Math.abs(ry) });
-  }));
+  await Promise.all([...best].map(async ([key, b]) => tiles.set(key, await chTile(b.href))));
   return (lat, lon) => {
     const [E, N] = toLv95(lat, lon), key = Math.floor(E / 1000) + '-' + Math.floor(N / 1000), r = tiles.get(key);
     return r ? rasterAt(r, (E - r.x0) / r.rx, (r.y0 - N) / r.ry) : NaN;

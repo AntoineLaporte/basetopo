@@ -189,5 +189,6 @@ const EN = {
   'relief grossier : limitée à celle de l’exit de référence': 'coarse terrain: capped at the reference exit’s', 'Marge exigée': 'Required clearance', 'marge exigée': 'required clearance',
   'Hauteur au-dessus du sol': 'Height above ground', 'vol': 'flight', 'sol sous le vol': 'ground below the flight', 'hauteur minimale exigée': 'minimum required height',
   'Relief à ~30 m : les parois y sont lissées en pentes, de vraies falaises peuvent ne pas ressortir.': 'Terrain at ~30 m: cliffs are smoothed into slopes, real cliffs may not show up.',
+  'Recherche large… {p} %': 'Wide search… {p} %', 'Relief détaillé autour des meilleurs points… {n}/{t}': 'Detailed terrain around the best points… {n}/{t}',
   'Plaquer le vol ici': 'Drape the flight here', '{s} premières secondes': 'first {s} seconds', 'Chercher dans la zone visible': 'Search the visible area', 'Chercher ici': 'Search here',
 };

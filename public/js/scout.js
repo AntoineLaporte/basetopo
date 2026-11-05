@@ -12,6 +12,9 @@ const SCOUT_MAX = 20000;        // m : côté maximal de la zone
 const SCOUT_FINE = 4000;        // m : jusqu'à ce côté, tous les points de la grille de relief sont testés ;
                                 // au-delà, un premier passage tous les côté/1000 m, puis on affine autour des meilleurs
 const SCOUT_WIDE_MIN = 10;      // score minimal du premier passage (large) pour être affiné
+const SCOUT_SEEDS = 50;         // points du premier passage autour desquels on télécharge le relief détaillé
+const SCOUT_PATCH = 80;         // m : rayon de recherche autour de chacun (le relief est pris un peu plus large)
+const SCOUT_PATCH_G = 2;        // m : maille du relief détaillé
 const SCOUT_CUT = 40;           // m : manque de marge au-delà duquel une direction est abandonnée
 const SCOUT_SIGMA = 10;         // m : écart (moyenne quadratique du manque de marge) qui fait tomber le score à 37 %
 const SCOUT_MIN = 40;           // score minimal pour être proposé
@@ -160,6 +163,31 @@ function scoutBounds() {
   const sz = M.map.getSize(), sh = ($('#sheet').hidden ? 0 : $('#sheet').offsetHeight) + 16;
   return L.latLngBounds(M.map.containerPointToLatLng([10, 90]), M.map.containerPointToLatLng([sz.x - 10, Math.max(140, sz.y - sh)]));
 }
+// Marge sous le vol depuis l'exit réel du vol de référence (sur relief grossier si coarse)
+async function scoutRefClear(head, R, coarse) {
+  const e0 = { lat: SC.j.track.a, lng: SC.j.track.o }, k0 = 111320 * Math.cos(e0.lat * Math.PI / 180);
+  const rg = await demGrid({ lat: e0.lat - R / 111320, lng: e0.lng - R / k0 }, 2 * R, 2 * R, coarse), rz = gridSampler(rg);
+  return { clear: scoutClear(scoutPath(head, 0), rz, R, R, rz(R, R)), src: rg.src, fine: rg.fine };
+}
+// Relief détaillé autour d'un point : carré de 2H m de côté, maille SCOUT_PATCH_G m, source nationale id
+async function scoutPatch(id, lat, lng, H) {
+  const k = 111320 * Math.cos(lat * Math.PI / 180), s = lat - H / 111320, w = lng - H / k, n = lat + H / 111320, e = lng + H / k;
+  const zAt = await (id === 'ch' ? DEM_SRC.ch.load(s, w, n, e) : DEM_SRC[id].load(s, w, n, e, SCOUT_PATCH_G));
+  const G = SCOUT_PATCH_G, nx = Math.ceil(2 * H / G) + 1, z = new Float32Array(nx * nx);
+  for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = zAt(s + j * G / 111320, w + i * G / k);
+  if (z.some(v => !Number.isFinite(v))) throw new Error('dem');
+  return { G, nx, ny: nx, z, o: { lat: s, lng: w }, k };
+}
+// Lance fn sur chaque élément, n à la fois
+async function inPool(list, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; await fn(list[k], k); } }));
+}
+// Recherche en deux temps :
+// 1. toute la zone sur les tuiles Terrarium (légères, ~30 m) : la marge exigée y est plafonnée à celle de l'exit de
+//    référence mesurée sur le même relief (les parois y sont lissées), et on garde les SCOUT_SEEDS meilleurs points ;
+// 2. en France, Suisse et Norvège, relief national détaillé téléchargé seulement autour de ces points, où l'on
+//    cherche le meilleur départ avec les marges choisies. Ailleurs, l'étape 1 donne le résultat (marges choisies).
 async function scoutRun() {
   const seq = ++SC.seq, b = scoutBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
   const k = 111320 * Math.cos(sw.lat * Math.PI / 180), wM = (ne.lng - sw.lng) * k, hM = (ne.lat - sw.lat) * 111320;
@@ -168,45 +196,69 @@ async function scoutRun() {
   SC.layer = L.layerGroup([L.rectangle(b, { color: '#fff', weight: 1.5, dashArray: '6 6', fill: false, interactive: false })]).addTo(M.map);
   scoutPanel(t('Chargement du relief…'));
   const head = SC.head = scoutHead(SC.j, SC.dur), R = Math.max(...head.map(h => Math.hypot(h[1], h[2]))) + 30;
+  const times = head.filter(h => h[0] > 0).map(h => h[0]), need = SC.need = scoutNeed(times, scoutMargins());
+  const id = demSourceFor(sw.lat, sw.lng, ne.lat, ne.lng), paths = scoutPaths(head), yieldUI = () => new Promise(r => setTimeout(r));
   try {
-    const o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k }, side = Math.max(wM, hM), grid = await demGrid(o, wM + 2 * R, hM + 2 * R, false, side), G = grid.G;
+    // 1. toute la zone, relief Terrarium
+    const side = Math.max(wM, hM), o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k };
+    const grid = await demGrid(o, wM + 2 * R, hM + 2 * R, true, side), G = grid.G, kg = 111320 * Math.cos(o.lat * Math.PI / 180);
     if (seq !== SC.seq) return;
-    // référence : la marge sous le vol depuis son propre exit ; relief grossier (Terrarium) si la zone l'est aussi,
-    // pour que les deux marges soient lissées de la même façon
-    const e0 = { lat: SC.j.track.a, lng: SC.j.track.o }, k0 = 111320 * Math.cos(e0.lat * Math.PI / 180);
-    const rg = await demGrid({ lat: e0.lat - R / 111320, lng: e0.lng - R / k0 }, 2 * R, 2 * R, !grid.fine), rz = gridSampler(rg);
-    SC.ref = scoutClear(scoutPath(head, 0), rz, R, R, rz(R, R));
-    SC.src = [...new Set([grid.src, rg.src])].join(', ');
+    const refT = await scoutRefClear(head, R, true);
     if (seq !== SC.seq) return;
-    const wide = side > SCOUT_FINE, step = wide ? Math.max(G, Math.round(side / 1000)) : G;
-    const m = { grid, step, lite: wide, min: wide ? SCOUT_WIDE_MIN : SCOUT_MIN, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref, need: SC.need = scoutNeed(head.filter(h => h[0] > 0).map(h => h[0]), scoutMargins()) };
-    // relief grossier (Terrarium) : les parois y sont lissées en pentes, le panneau le signale
-    SC.coarse = !grid.fine;
-    // calcul par paquets de rangées : la carte reste fluide et l'avancement s'affiche
+    const two = !!id, wide = side > SCOUT_FINE, step = wide ? Math.max(G, Math.round(side / 1000)) : G;
+    const m = { grid, step, lite: two || wide, min: two || wide ? SCOUT_WIDE_MIN : SCOUT_MIN, paths, ref: refT.clear,
+      need: two ? need.map((v, i) => Math.min(v, refT.clear[i] ?? v)) : need,
+      zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)] };
     let found = [];
-    const [, j0, , j1] = m.zone, chunk = 6 * Math.max(1, Math.round(step / G)), pc = wide ? 85 : 100;
+    const [, j0, , j1] = m.zone, chunk = 6 * Math.max(1, Math.round(step / G));
     for (let j = j0; j < j1; j += chunk) {
       scoutRows(m, j, Math.min(j1, j + chunk), found);
-      scoutPanel(t('Recherche… {p} %', { p: Math.round((j - j0) / (j1 - j0) * pc) }));
-      await new Promise(r => setTimeout(r));
-      if (seq !== SC.seq) return;
+      scoutPanel(t('Recherche large… {p} %', { p: Math.round((j - j0) / (j1 - j0) * 100) }));
+      await yieldUI(); if (seq !== SC.seq) return;
     }
-    // grande zone : on reprend chaque maille du premier passage autour des meilleurs points, sur toute la grille
-    if (wide) {
-      const seeds = scoutPick(found, 80, step * 2), fine = [], r = Math.ceil(step / G), [zi0, zj0, zi1, zj1] = m.zone;
+    const toLL = (gx, gy) => [o.lat + gy / 111320, o.lng + gx / kg];
+    let best = m.best;
+    SC.ref = refT.clear; SC.src = refT.src; SC.coarse = true;
+    if (!two && wide) {
+      // sans relief national, grande zone : on reprend chaque maille autour des meilleurs points, sur toute la grille
+      const seeds = scoutPick(found, 80, step * 2), out = [], r = Math.ceil(step / G), [zi0, zj0, zi1, zj1] = m.zone;
+      best = null;
       for (let s = 0; s < seeds.length; s++) {
-        const i = Math.round(seeds[s].x / G), j = Math.round(seeds[s].y / G);
-        scoutRows({ ...m, step: G, lite: false, min: SCOUT_MIN, zone: [Math.max(zi0, i - r), 0, Math.min(zi1, i + r + 1), 0] }, Math.max(zj0, j - r), Math.min(zj1, j + r + 1), fine);
-        if (s % 10 === 9) { scoutPanel(t('Recherche… {p} %', { p: 85 + Math.round(s / seeds.length * 15) })); await new Promise(r => setTimeout(r)); if (seq !== SC.seq) return; }
+        const i = Math.round(seeds[s].x / G), j = Math.round(seeds[s].y / G), pm = { ...m, best: null, step: G, lite: false, min: SCOUT_MIN, zone: [Math.max(zi0, i - r), 0, Math.min(zi1, i + r + 1), 0] };
+        scoutRows(pm, Math.max(zj0, j - r), Math.min(zj1, j + r + 1), out);
+        if (pm.best && (!best || pm.best.score > best.score)) best = pm.best;
+        if (s % 10 === 9) { await yieldUI(); if (seq !== SC.seq) return; }
       }
-      found = fine.length ? fine : found.filter(c => c.score >= SCOUT_MIN);
-      if (!found.length && seeds.length) m.best = { ...seeds[0], clear: scoutClear(scoutPath(head, seeds[0].dir - scoutAxis(head)), gridSampler(grid), seeds[0].x, seeds[0].y, seeds[0].z0) };
+      found = out;
     }
-    const kk = 111320 * Math.cos(o.lat * Math.PI / 180), named = S.exits;
+    if (two) {
+      // 2. relief détaillé autour des meilleurs points
+      const seeds = scoutPick(found, SCOUT_SEEDS, SCOUT_SEP), fine = [];
+      if (seeds.length) {
+        const ref = await scoutRefClear(head, R, false), H = R + SCOUT_PATCH, W = Math.round(SCOUT_PATCH / SCOUT_PATCH_G);
+        let done = 0, ok = 0; best = null;
+        await inPool(seeds, 4, async sd => {
+          if (seq !== SC.seq) return;
+          const [lat, lng] = toLL(sd.x, sd.y);
+          try {
+            const p = await scoutPatch(id, lat, lng, H), c = Math.round(H / p.G), pm = { grid: p, step: p.G, min: SCOUT_MIN, paths, ref: ref.clear, need, zone: [c - W, 0, c + W + 1, 0] }, out = [];
+            scoutRows(pm, c - W, c + W + 1, out); ok++;
+            const put = r => { const ll = [p.o.lat + r.y / 111320, p.o.lng + r.x / p.k]; return { ...r, ll, x: (ll[1] - o.lng) * kg, y: (ll[0] - o.lat) * 111320 }; };
+            fine.push(...out.map(put));
+            if (pm.best && (!best || pm.best.score > best.score)) best = put(pm.best);
+          } catch { }
+          scoutPanel(t('Relief détaillé autour des meilleurs points… {n}/{t}', { n: ++done, t: seeds.length }));
+        });
+        if (seq !== SC.seq) return;
+        if (ok) { found = fine; SC.ref = ref.clear; SC.src = DEM_SRC[id].name + (ref.src !== DEM_SRC[id].name ? ', ' + ref.src : ''); SC.coarse = false; }
+        else { found = found.filter(c => c.score >= SCOUT_MIN && c.clear); best = null; }
+      } else found = [];
+    }
+    const named = S.exits;
     // rien au-dessus du seuil : on montre quand même le meilleur point, signalé comme peu probable
-    const picked = found.length ? scoutPick(found) : m.best ? [{ ...m.best, weak: true }] : [];
+    const picked = found.length ? scoutPick(found) : best?.clear ? [{ ...best, weak: true }] : [];
     SC.res = picked.map(c => {
-      const ll = [o.lat + c.y / 111320, o.lng + c.x / kk];
+      const ll = c.ll || toLL(c.x, c.y);
       const near = named.map(e => ({ e, d: dist({ lat: ll[0], lon: ll[1] }, e) })).sort((a, b) => a.d - b.d)[0];
       return { ...c, ll, known: near && near.d < 150 ? near.e : null };
     });
