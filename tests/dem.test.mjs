@@ -9,16 +9,16 @@ const src = f => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'ut
 const fakeGeoTiff = { fromArrayBuffer: async b => ({ getImage: async () => ({
   getWidth: () => b.w, getHeight: () => b.h, getOrigin: () => b.origin || [0, 0, 0], getResolution: () => b.res || [1, -1, 0], readRasters: async () => [b.data],
 }) }) };
-function load(routes) {
+function load(routes, extra = '', names = '') {
   const calls = [];
   const fetch = async url => {
     calls.push(url);
     for (const [re, body] of routes) if (re.test(url)) return typeof body === 'function' ? body(url) : body;
     return { ok: false, headers: { get: () => '' } };
   };
-  const ctx = { console: { ...console, warn() {} }, self: { GeoTIFF: fakeGeoTiff }, fetch, L: { TileLayer: { extend: o => o } } };
+  const ctx = { console: { ...console, warn() {} }, self: { GeoTIFF: fakeGeoTiff }, fetch, document: { addEventListener() {} }, L: { TileLayer: { extend: o => o } } };
   ctx.demSampler = async () => () => 1234; // Terrarium simulé
-  vm.runInNewContext(src('js/map.js') + src('js/dem.js') + ';this.X = { toUtm33, toLv95, rasterAt, demZone, demSourceFor };', ctx);
+  vm.runInNewContext(src('js/map.js') + src('js/dem.js') + (extra ? src(extra) : '') + `;this.X = { toUtm33, toLv95, rasterAt, demZone, demSourceFor${names ? ', ' + names : ''} };`, ctx);
   return { X: ctx.X, calls };
 }
 const tiff = img => ({ ok: true, headers: { get: () => 'image/tiff' }, arrayBuffer: async () => img });
@@ -103,4 +103,30 @@ test('geotiff.js (vendor) lit un GeoTIFF float32', async () => {
   const G = ctx.GeoTIFF, buf = G.writeArrayBuffer(new Float32Array([1.5, 2, 3, 4]), { width: 2, height: 2, SampleFormat: [3], BitsPerSample: [32] });
   const [r] = await (await (await G.fromArrayBuffer(buf)).getImage()).readRasters();
   assert.deepEqual(Array.from(r), [1.5, 2, 3, 4]);
+});
+
+test('service refusé par le navigateur (CORS) : relais par le worker', async () => {
+  const data = new Float32Array(8).fill(1500);
+  const { X, calls } = load([
+    [/^https:\/\/data\.geopf\.fr/, () => { throw new TypeError('Failed to fetch'); }],
+    [/^\/api\/dem\?u=https%3A%2F%2Fdata\.geopf\.fr/, tiff({ w: 4, h: 2, data })],
+  ]);
+  const d = await X.demZone(45.9, 6.85, 45.902, 6.86);
+  assert.equal(d.src, 'IGN RGE ALTI'); assert.equal(d.zAt(45.901, 6.855), 1500);
+  assert.equal(calls.length, 2);
+  await X.demZone(45.9, 6.85, 45.902, 6.86);
+  assert.equal(calls.length, 3, 'ensuite, directement par le relais');
+  assert.match(calls[2], /^\/api\/dem\?u=/);
+});
+
+test('bord de fjord : la mer sans donnée est bouchée par Terrarium, le point reste utilisable', async () => {
+  // moitié est du carré en « mer » (-9999)
+  const { X } = load([[/wcs\.geonorge\.no/, url => {
+    const w = +url.match(/WIDTH=(\d+)/)[1], h = +url.match(/HEIGHT=(\d+)/)[1];
+    return tiff({ w, h, data: new Float32Array(w * h).map((_, i) => (i % w) < w * .6 ? 900 : -9999) });
+  }]], 'js/scout.js', 'scoutPatch');
+  const p = await X.scoutPatch('no', 59.03, 6.58, 100, () => 0);
+  assert.ok(p.z.every(Number.isFinite));
+  assert.equal(p.z[0], 900); assert.equal(p.z[p.nx - 1], 0);
+  await assert.rejects(X.scoutPatch('no', 59.03, 6.58, 100), /trous/);
 });

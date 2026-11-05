@@ -183,11 +183,30 @@ export async function handleExits(request, fetchImpl = fetch, cache = globalThis
   return res;
 }
 
+// GET /api/dem?u=<adresse> : relais des services de relief nationaux (IGN, Kartverket, swisstopo), pour le cas où
+// le navigateur refuse de les lire directement (en-têtes CORS absents). Réponses gardées 30 jours (relief stable).
+const DEM_HOSTS = /^(data\.geopf\.fr|wcs\.geonorge\.no|data\.geo\.admin\.ch)$/;
+const DEM_TTL = 30 * 24 * 3600;
+export async function handleDem(request, fetchImpl = fetch, cache = globalThis.caches?.default) {
+  let u;
+  try { u = new URL(new URL(request.url).searchParams.get('u')); } catch { return new Response('Adresse invalide', { status: 400 }); }
+  if (u.protocol !== 'https:' || !DEM_HOSTS.test(u.hostname)) return new Response('Source non autorisée', { status: 400 });
+  const key = new Request('https://cache.basetopo/dem/' + encodeURIComponent(u.href));
+  const hit = cache && await cache.match(key); if (hit) return hit;
+  let r;
+  try { r = await fetchImpl(u.href, { headers: { 'User-Agent': UA } }); } catch { return new Response('Relief indisponible', { status: 502 }); }
+  const type = r.headers.get('content-type') || 'application/octet-stream';
+  const res = new Response(r.body, { status: r.ok ? 200 : 502, headers: { 'Content-Type': type, 'Cache-Control': `public, max-age=${r.ok ? DEM_TTL : 60}`, 'Access-Control-Allow-Origin': '*' } });
+  if (r.ok && cache && !/xml|html|text/.test(type)) await cache.put(key, res.clone());
+  return res;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/topo') return handleTopo(request, fetch, caches.default, env.AI);
     if (request.method === 'GET' && url.pathname === '/api/exits') return handleExits(request);
+    if (request.method === 'GET' && url.pathname === '/api/dem') return handleDem(request);
     return env.ASSETS.fetch(request);
   },
 };

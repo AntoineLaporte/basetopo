@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { handleTopo, handleExits, titleFromUrl, translateWikitext, laserTablesFromHtml } from '../worker/index.js';
+import { handleTopo, handleExits, handleDem, titleFromUrl, translateWikitext, laserTablesFromHtml } from '../worker/index.js';
 import { kmlToExits, exitId } from '../worker/kml.js';
 
 const KML = fs.readFileSync(new URL('./fixtures/exits.kml', import.meta.url), 'utf8');
@@ -72,4 +72,20 @@ test('base d\'exits : complète, puis 304 si inchangée, 502 si la carte est ill
   assert.equal(d.count, 1928);
   assert.equal((await handleExits(new Request('https://x/api/exits?v=' + d.v), ok, null)).status, 304);
   assert.equal((await handleExits(new Request('https://x/api/exits'), async () => new Response('<html>erreur</html>'), null)).status, 502);
+});
+test('relais du relief : seulement IGN, Kartverket et swisstopo, gardé en cache', async () => {
+  const calls = [], store = new Map();
+  const cache = { match: async k => store.get(k.url)?.clone(), put: async (k, r) => store.set(k.url, r) };
+  const fake = async u => { calls.push(u); return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/tiff' } }); };
+  const req = u => new Request('https://basetopo.app/api/dem?u=' + encodeURIComponent(u));
+  const wcs = 'https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833?SERVICE=WCS&BBOX=1,2,3,4';
+  let r = await handleDem(req(wcs), fake, cache);
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/tiff');
+  assert.deepEqual([...new Uint8Array(await r.arrayBuffer())], [1, 2, 3]);
+  r = await handleDem(req(wcs), fake, cache);
+  assert.equal(r.status, 200); assert.equal(calls.length, 1, 'deuxième demande servie par le cache');
+  assert.equal((await handleDem(req('https://evil.example/x'), fake, cache)).status, 400);
+  assert.equal((await handleDem(req('http://data.geopf.fr/wms-r'), fake, cache)).status, 400);
+  const err = await handleDem(req('https://data.geopf.fr/wms-r?x'), async () => new Response('<xml/>', { status: 400, headers: { 'content-type': 'text/xml' } }), cache);
+  assert.equal(err.status, 502);
 });

@@ -136,6 +136,11 @@ async function demGrid(o, wM, hM, coarse, side = 0) {
   const G = Math.max(fine ? 5 : 10, Math.ceil(side / 2000)), nx = Math.ceil(wM / G) + 1, ny = Math.ceil(hM / G) + 1;
   const z = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = zAt(o.lat + j * G / 111320, o.lng + i * G / k);
+  // trous du relief national (mer, lacs, bords de dalle) : bouchés avec Terrarium
+  if (fine && z.some(v => !Number.isFinite(v))) {
+    const t = await demSampler(o.lat - .0005, o.lng - .0005, o.lat + hM / 111320 + .0005, o.lng + wM / k + .0005);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!Number.isFinite(z[j * nx + i])) z[j * nx + i] = t(o.lat + j * G / 111320, o.lng + i * G / k);
+  }
   if (z.some(v => !Number.isFinite(v))) throw new Error('dem');
   return { G, nx, ny, z, o, src, fine };
 }
@@ -169,13 +174,18 @@ async function scoutRefClear(head, R, coarse) {
   const rg = await demGrid({ lat: e0.lat - R / 111320, lng: e0.lng - R / k0 }, 2 * R, 2 * R, coarse), rz = gridSampler(rg);
   return { clear: scoutClear(scoutPath(head, 0), rz, R, R, rz(R, R)), src: rg.src, fine: rg.fine };
 }
-// Relief détaillé autour d'un point : carré de 2H m de côté, maille SCOUT_PATCH_G m, source nationale id
-async function scoutPatch(id, lat, lng, H) {
+// Relief détaillé autour d'un point : carré de 2H m de côté, maille SCOUT_PATCH_G m, source nationale id ;
+// les trous (mer et lacs sans donnée au bord des fjords, bords de dalle) sont bouchés par fb (Terrarium)
+async function scoutPatch(id, lat, lng, H, fb) {
   const k = 111320 * Math.cos(lat * Math.PI / 180), s = lat - H / 111320, w = lng - H / k, n = lat + H / 111320, e = lng + H / k;
   const zAt = await (id === 'ch' ? DEM_SRC.ch.load(s, w, n, e) : DEM_SRC[id].load(s, w, n, e, SCOUT_PATCH_G));
   const G = SCOUT_PATCH_G, nx = Math.ceil(2 * H / G) + 1, z = new Float32Array(nx * nx);
-  for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = zAt(s + j * G / 111320, w + i * G / k);
-  if (z.some(v => !Number.isFinite(v))) throw new Error('dem');
+  let holes = 0;
+  for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) {
+    const la = s + j * G / 111320, lo = w + i * G / k, v = zAt(la, lo);
+    z[j * nx + i] = Number.isFinite(v) ? v : (holes++, fb ? fb(la, lo) : NaN);
+  }
+  if (holes > z.length / 2 || z.some(v => !Number.isFinite(v))) throw new Error('trous');
   return { G, nx, ny: nx, z, o: { lat: s, lng: w }, k };
 }
 // Lance fn sur chaque élément, n à la fois
@@ -189,6 +199,7 @@ async function inPool(list, n, fn) {
 // 2. en France, Suisse et Norvège, relief national détaillé téléchargé seulement autour de ces points, où l'on
 //    cherche le meilleur départ avec les marges choisies. Ailleurs, l'étape 1 donne le résultat (marges choisies).
 async function scoutRun() {
+  SC.diag = null;
   const seq = ++SC.seq, b = scoutBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
   const k = 111320 * Math.cos(sw.lat * Math.PI / 180), wM = (ne.lng - sw.lng) * k, hM = (ne.lat - sw.lat) * 111320;
   if (wM > SCOUT_MAX || hM > SCOUT_MAX) return toast(t('Zoome davantage : la zone doit faire moins de {n} km de côté', { n: SCOUT_MAX / 1000 }));
@@ -197,7 +208,7 @@ async function scoutRun() {
   scoutPanel(t('Chargement du relief…'));
   const head = SC.head = scoutHead(SC.j, SC.dur), R = Math.max(...head.map(h => Math.hypot(h[1], h[2]))) + 30;
   const times = head.filter(h => h[0] > 0).map(h => h[0]), need = SC.need = scoutNeed(times, scoutMargins());
-  const id = demSourceFor(sw.lat, sw.lng, ne.lat, ne.lng), paths = scoutPaths(head), yieldUI = () => new Promise(r => setTimeout(r));
+  const paths = scoutPaths(head), yieldUI = () => new Promise(r => setTimeout(r));
   try {
     // 1. toute la zone, relief Terrarium
     const side = Math.max(wM, hM), o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k };
@@ -205,7 +216,10 @@ async function scoutRun() {
     if (seq !== SC.seq) return;
     const refT = await scoutRefClear(head, R, true);
     if (seq !== SC.seq) return;
-    const two = !!id, wide = side > SCOUT_FINE, step = wide ? Math.max(G, Math.round(side / 1000)) : G;
+    // relief national choisi point par point (une zone à cheval sur la côte ou une frontière en profite aussi)
+    const toLL = (gx, gy) => [o.lat + gy / 111320, o.lng + gx / kg], srcAt = (gx, gy) => { const x = reliefSource(...toLL(gx, gy))?.id; return DEM_SRC[x] ? x : null; };
+    const zg = gridSampler(grid), fb = (la, lo) => zg((lo - o.lng) * kg, (la - o.lat) * 111320) ?? NaN;
+    const two = [[0, 0], [grid.nx * G, 0], [0, grid.ny * G], [grid.nx * G, grid.ny * G], [grid.nx * G / 2, grid.ny * G / 2]].some(p => srcAt(...p)), wide = side > SCOUT_FINE, step = wide ? Math.max(G, Math.round(side / 1000)) : G;
     const m = { grid, step, lite: two || wide, min: two || wide ? SCOUT_WIDE_MIN : SCOUT_MIN, paths, ref: refT.clear,
       need: two ? need.map((v, i) => Math.min(v, refT.clear[i] ?? v)) : need,
       zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)] };
@@ -216,7 +230,6 @@ async function scoutRun() {
       scoutPanel(t('Recherche large… {p} %', { p: Math.round((j - j0) / (j1 - j0) * 100) }));
       await yieldUI(); if (seq !== SC.seq) return;
     }
-    const toLL = (gx, gy) => [o.lat + gy / 111320, o.lng + gx / kg];
     let best = m.best;
     SC.ref = refT.clear; SC.src = refT.src; SC.coarse = true;
     if (!two && wide) {
@@ -233,24 +246,28 @@ async function scoutRun() {
     }
     if (two) {
       // 2. relief détaillé autour des meilleurs points
-      const seeds = scoutPick(found, SCOUT_SEEDS, SCOUT_SEP), fine = [];
+      const seeds = scoutPick(found, SCOUT_SEEDS, SCOUT_SEP), fine = [], used = new Set(), errs = new Map();
+      SC.diag = { seeds: seeds.length, ok: 0, err: '' };
       if (seeds.length) {
         const ref = await scoutRefClear(head, R, false), H = R + SCOUT_PATCH, W = Math.round(SCOUT_PATCH / SCOUT_PATCH_G);
         let done = 0, ok = 0; best = null;
         await inPool(seeds, 4, async sd => {
           if (seq !== SC.seq) return;
-          const [lat, lng] = toLL(sd.x, sd.y);
+          const [lat, lng] = toLL(sd.x, sd.y), id = srcAt(sd.x, sd.y);
           try {
-            const p = await scoutPatch(id, lat, lng, H), c = Math.round(H / p.G), pm = { grid: p, step: p.G, min: SCOUT_MIN, paths, ref: ref.clear, need, zone: [c - W, 0, c + W + 1, 0] }, out = [];
+            if (!id) throw new Error('hors couverture');
+            const p = await scoutPatch(id, lat, lng, H, fb), c = Math.round(H / p.G), pm = { grid: p, step: p.G, min: SCOUT_MIN, paths, ref: ref.clear, need, zone: [c - W, 0, c + W + 1, 0] }, out = [];
             scoutRows(pm, c - W, c + W + 1, out); ok++;
             const put = r => { const ll = [p.o.lat + r.y / 111320, p.o.lng + r.x / p.k]; return { ...r, ll, x: (ll[1] - o.lng) * kg, y: (ll[0] - o.lat) * 111320 }; };
             fine.push(...out.map(put));
             if (pm.best && (!best || pm.best.score > best.score)) best = put(pm.best);
-          } catch { }
+            used.add(DEM_SRC[id].name);
+          } catch (e) { const r = e.message === 'dem' ? demLastErr || 'service' : e.message; errs.set(r, (errs.get(r) || 0) + 1); }
           scoutPanel(t('Relief détaillé autour des meilleurs points… {n}/{t}', { n: ++done, t: seeds.length }));
         });
         if (seq !== SC.seq) return;
-        if (ok) { found = fine; SC.ref = ref.clear; SC.src = DEM_SRC[id].name + (ref.src !== DEM_SRC[id].name ? ', ' + ref.src : ''); SC.coarse = false; }
+        SC.diag = { seeds: seeds.length, ok, err: [...errs].map(([r, n]) => `${r} (${n})`).join(', ') };
+        if (ok) { found = fine; SC.ref = ref.clear; SC.src = [...used, ...(used.has(ref.src) ? [] : [t('référence : {src}', { src: ref.src })])].join(', '); SC.coarse = false; }
         else { found = found.filter(c => c.score >= SCOUT_MIN && c.clear); best = null; }
       } else found = [];
     }
@@ -309,6 +326,9 @@ function scoutPanel(msg) {
       <div class="row wrap" style="margin-top:8px"><button class="btn primary" data-act="scoutDrape">${t('Plaquer le vol ici')}</button><button class="btn" data-act="scoutAdd">${t('Ajouter comme exit')}</button></div>`;
   }
   if (r && SC.coarse) body += `<div class="small" style="color:var(--orange);margin-top:6px">${t('Relief à ~30 m : les parois y sont lissées en pentes, de vraies falaises peuvent ne pas ressortir.')}</div>`;
+  // ce qui s'est passé avec le relief détaillé, pour comprendre une recherche vide
+  const d = SC.diag;
+  if (r && d && (SC.coarse || d.err)) body += `<div class="small muted" style="margin-top:4px">${d.seeds ? t('Relief détaillé lu autour de {ok} points sur {n}.', { ok: d.ok, n: d.seeds }) + (d.err ? ' ' + t('Échecs : {e}', { e: esc(d.err) }) : '') : t('La recherche large n’a retenu aucun point à vérifier en détail.')}</div>`;
   $('#sheet').innerHTML = `<div class="sheet-in">
     <div class="row" style="align-items:center"><div style="flex:1;min-width:0"><b>${t('Chercher des exits')}</b>
     <span class="muted small">${esc([e?.n || j.exitName, j.date].filter(Boolean).join(' · '))}</span></div>

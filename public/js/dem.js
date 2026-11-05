@@ -46,9 +46,25 @@ function loadGeoTiff() {
     document.head.append(s);
   });
 }
+// Lecture directe ; si le navigateur la refuse (CORS) ou si le service répond mal, relais par le worker (/api/dem).
+// Un hôte qui a dû passer par le relais y passe directement ensuite.
+const demViaProxy = new Set();
+let demLastErr = '';
+async function demFetch(url) {
+  const host = url.split('/')[2], ok = r => r.ok && !/xml|html|text/.test(r.headers.get('content-type') || '');
+  if (!demViaProxy.has(host)) {
+    try { const r = await fetch(url); if (ok(r)) return r; demLastErr = 'HTTP ' + r.status; }
+    catch (e) { demLastErr = 'CORS / réseau'; }
+  }
+  try {
+    const r = await fetch('/api/dem?u=' + encodeURIComponent(url));
+    if (ok(r)) { demViaProxy.add(host); return r; }
+    demLastErr += (demLastErr ? ', ' : '') + 'relais HTTP ' + r.status;
+  } catch { demLastErr += (demLastErr ? ', ' : '') + 'relais injoignable'; }
+  throw new Error('dem');
+}
 async function readTiff(url) {
-  const r = await fetch(url);
-  if (!r.ok || /xml|html|text/.test(r.headers.get('content-type') || '')) throw new Error('dem');
+  const r = await demFetch(url);
   const G = await loadGeoTiff(), img = await (await G.fromArrayBuffer(await r.arrayBuffer())).getImage();
   const [data] = await img.readRasters();
   return { w: img.getWidth(), h: img.getHeight(), data, img };
@@ -86,7 +102,7 @@ function chTile(href) {
 const CH_MAX_TILES = 30; // dalles de 1 km² à 2 m : au-delà (zone de plus de ~5 km), Terrarium
 async function demCh(s, w, n, e) {
   const st = await fetch(`https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo.swissalti3d/items?bbox=${demFmt(w)},${demFmt(s)},${demFmt(e)},${demFmt(n)}&limit=100`);
-  if (!st.ok) throw new Error('dem');
+  if (!st.ok) { demLastErr = 'STAC HTTP ' + st.status; throw new Error('dem'); }
   // une dalle par km² (identifiant « swissalti3d_ANNÉE_EEEE-NNNN ») : la plus récente, fichier à 2 m
   const best = new Map();
   for (const it of (await st.json()).features || []) {
