@@ -227,7 +227,7 @@ function scoutPanel(msg) {
   else if (!r.length) body = `<p style="margin:6px 0 0">${t('Aucun point de cette zone ne laisse la marge exigée sous le vol pendant les {s} premières secondes.', { s: SC.dur })}</p>`;
   else {
     const info = x => [fr(Math.round(x.score)) + ' %', fr(Math.round(x.z0)) + ' m', t('vers {d}', { d: compass(x.dir) }), x.known ? t('exit connu : {n}', { n: x.known.n }) : null].filter(Boolean).join(' · ');
-    body = `<div class="chips" style="margin-top:8px">${r.map((x, i) => `<button class="chip" data-act="scoutSel" data-v="${i}" aria-pressed="${i === SC.sel}">${i + 1}. ${fr(Math.round(x.score))} %</button>`).join('')}</div>
+    body = `<div class="chips wrap" style="margin-top:8px">${r.map((x, i) => `<button class="chip" data-act="scoutSel" data-v="${i}" aria-pressed="${i === SC.sel}">${i + 1}. ${fr(Math.round(x.score))} %</button>`).join('')}</div>
       ${c.weak ? `<div class="small" style="color:var(--orange)">${t('Aucun point ne convient vraiment : voici le moins mauvais. Essaie une durée plus courte ou des marges plus faibles.')}</div>` : ''}
       <div class="small"><b>${SC.sel + 1}.</b> ${esc(info(c))}</div>
       <div class="small">${t('Hauteur au-dessus du sol')} : ${SCOUT_MARGIN_T.filter(T => T <= SC.dur).map(T => { const k = SC.head.filter(h => h[0] > 0).findIndex(h => Math.abs(h[0] - T) < 1e-6); return k < 0 ? '' : `${T} s <b>${fr(Math.round(c.clear[k]))} m</b>`; }).filter(Boolean).join(' · ')}</div>
