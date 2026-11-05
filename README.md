@@ -14,7 +14,7 @@ Un seul Worker Cloudflare :
 Carnet de sauts, traces FlySight et plané : `public/js/jumps.js`, tout reste sur l'appareil (IndexedDB, sauvegarde exportée).
 
 Chercher des exits (`public/js/scout.js`) : depuis la fiche d'un saut avec une trace validée, les 10 premières secondes du vol servent de courbe de référence.
-Sur la zone visible de la carte (20 km de côté au plus), ce début de vol est posé depuis chaque point du relief (tous les 5 m jusqu'à 4 km de côté avec un relief national, sinon 10 m ; au-delà de 4 km, un premier passage large puis un passage fin autour des meilleurs points ; 24 directions)
+Sur la zone visible de la carte (50 km de côté au plus), ce début de vol est posé depuis chaque point du relief (tous les 5 m jusqu'à 4 km de côté avec un relief national, sinon 10 m ; au-delà de 4 km, un premier passage large puis un passage fin autour des meilleurs points ; 24 directions)
 et la marge entre trajectoire et terrain est comparée à celle mesurée sur l'exit réel du vol. Les 10 meilleurs points sont proposés.
 Relief (`public/js/dem.js`) : IGN RGE ALTI en France, swissALTI3D 2 m en Suisse, Kartverket en Norvège (maille 5 m), Terrarium ~30 m ailleurs ou si le service ne répond pas.
 Les GeoTIFF sont lus avec `public/vendor/geotiff.js` (geotiff.js 3.0.5, licence MIT), chargé seulement à la première recherche.

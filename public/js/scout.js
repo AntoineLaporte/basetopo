@@ -8,7 +8,7 @@
 // La marge mesurée sur l'exit réel du vol de référence départage, à score égal, les reliefs qui lui ressemblent le plus.
 const SCOUT_DIRS = 24;          // directions testées (tous les 15°)
 const SCOUT_STEP = 10;          // m : maille des points testés par défaut (la grille de terrain en donne une plus fine)
-const SCOUT_MAX = 20000;        // m : côté maximal de la zone
+const SCOUT_MAX = 50000;        // m : côté maximal de la zone
 const SCOUT_FINE = 4000;        // m : jusqu'à ce côté, tous les points de la grille de relief sont testés ;
                                 // au-delà, un premier passage tous les côté/1000 m, puis on affine autour des meilleurs
 const SCOUT_WIDE_MIN = 10;      // score minimal du premier passage (large) pour être affiné
