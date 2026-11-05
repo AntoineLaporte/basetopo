@@ -121,10 +121,10 @@ const dms = (v, p, n) => { const ds = Math.round(Math.abs(v) * 36000), d = Math.
 // - en secours : Copernicus 90 m via Open-Meteo (limité à quelques centaines de points par minute).
 // Le tableau rendu porte en plus `src` : les sources utilisées.
 const DEM_Z = 13, demTiles = new Map();
-function demTile(x, y) {
-  const k = x + '/' + y;
+function demTile(x, y, z = DEM_Z) {
+  const k = z === DEM_Z ? x + '/' + y : z + '/' + x + '/' + y;
   if (!demTiles.has(k)) demTiles.set(k, (async () => {
-    const r = await fetch(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${DEM_Z}/${x}/${y}.png`);
+    const r = await fetch(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`);
     if (!r.ok) throw new Error('dem');
     const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = 256;

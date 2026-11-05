@@ -8,8 +8,10 @@
 // La marge mesurée sur l'exit réel du vol de référence départage, à score égal, les reliefs qui lui ressemblent le plus.
 const SCOUT_DIRS = 24;          // directions testées (tous les 15°)
 const SCOUT_STEP = 10;          // m : maille des points testés par défaut (la grille de terrain en donne une plus fine)
-const SCOUT_MAX = 10000;        // m : côté maximal de la zone
-const SCOUT_FINE = 4000;        // m : jusqu'à ce côté, points testés tous les 5 m avec un relief national ; au-delà tous les 10 m
+const SCOUT_MAX = 20000;        // m : côté maximal de la zone
+const SCOUT_FINE = 4000;        // m : jusqu'à ce côté, tous les points de la grille de relief sont testés ;
+                                // au-delà, un premier passage tous les côté/1000 m, puis on affine autour des meilleurs
+const SCOUT_WIDE_MIN = 10;      // score minimal du premier passage (large) pour être affiné
 const SCOUT_CUT = 40;           // m : manque de marge au-delà duquel une direction est abandonnée
 const SCOUT_SIGMA = 10;         // m : écart (moyenne quadratique du manque de marge) qui fait tomber le score à 37 %
 const SCOUT_MIN = 40;           // score minimal pour être proposé
@@ -84,7 +86,8 @@ function scoutRows(m, j0, j1, out = []) {
       const sc = scoutScore(c, need), diff = scoutDiff(c, m.ref);
       if (!best || scoutBetter({ score: sc, diff }, best)) best = { score: sc, diff, dir, clear: c };
     }
-    if (best && best.score >= SCOUT_MIN) out.push({ x, y, z0, ...best });
+    // premier passage d'une grande zone (m.lite) : sans les marges détaillées, pour garder peu de mémoire
+    if (best && best.score >= (m.min ?? SCOUT_MIN)) out.push(m.lite ? { x, y, z0, score: best.score, diff: best.diff, dir: best.dir } : { x, y, z0, ...best });
     else if (best && (!m.best || best.score > m.best.score)) m.best = { x, y, z0, ...best };
   }
   return out;
@@ -105,11 +108,15 @@ const scoutPaths = head => { const ax = scoutAxis(head); return Array.from({ len
 
 // --- Terrain : tuiles Terrarium déjà utilisées par l'app (map.js, demTile), lues sans attente une fois chargées ---
 async function demSampler(s, w, n, e) {
-  const N = 2 ** DEM_Z, tx = lon => (lon + 180) / 360 * N, ty = lat => { const sn = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * N; };
+  // zoom le plus fin qui tient en 64 tuiles (grande zone : tuiles moins détaillées)
+  let Z = DEM_Z;
+  const cnt = z => { const N = 2 ** z, tx = lon => (lon + 180) / 360 * N, ty = lat => { const sn = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * N; }; return (Math.floor(tx(e)) - Math.floor(tx(w)) + 1) * (Math.floor(ty(s)) - Math.floor(ty(n)) + 1); };
+  while (Z > 10 && cnt(Z) > 64) Z--;
+  const N = 2 ** Z, tx = lon => (lon + 180) / 360 * N, ty = lat => { const sn = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * N; };
   const x0 = Math.floor(tx(w)), x1 = Math.floor(tx(e)), y0 = Math.floor(ty(n)), y1 = Math.floor(ty(s));
   if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) throw new Error('zone');
   const tiles = new Map(), jobs = [];
-  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(demTile(x, y).then(d => tiles.set(x + '/' + y, d)));
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(demTile(x, y, Z).then(d => tiles.set(x + '/' + y, d)));
   await Promise.all(jobs);
   const px = (X, Y) => { const d = tiles.get(Math.floor(X / 256) + '/' + Math.floor(Y / 256)); if (!d) return NaN; const i = ((Y & 255) * 256 + (X & 255)) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
   return (lat, lon) => {
@@ -119,10 +126,11 @@ async function demSampler(s, w, n, e) {
 }
 // Grille en mètres autour d'un coin sud-ouest o, avec une marge pour la trajectoire.
 // Relief national (dem.js) si possible, maille 5 m ; sinon Terrarium, maille 10 m.
-async function demGrid(o, wM, hM, coarse) {
+async function demGrid(o, wM, hM, coarse, side = 0) {
   const k = 111320 * Math.cos(o.lat * Math.PI / 180);
   const { zAt, src, fine } = await (coarse ? demTerrarium : demZone)(o.lat - .0005, o.lng - .0005, o.lat + hM / 111320 + .0005, o.lng + wM / k + .0005);
-  const G = fine ? 5 : 10, nx = Math.ceil(wM / G) + 1, ny = Math.ceil(hM / G) + 1;
+  // maille : 5 m (relief national) ou 10 m, plus large pour une grande zone (≤ ~2000 points de côté)
+  const G = Math.max(fine ? 5 : 10, Math.ceil(side / 2000)), nx = Math.ceil(wM / G) + 1, ny = Math.ceil(hM / G) + 1;
   const z = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = zAt(o.lat + j * G / 111320, o.lng + i * G / k);
   if (z.some(v => !Number.isFinite(v))) throw new Error('dem');
@@ -161,7 +169,7 @@ async function scoutRun() {
   scoutPanel(t('Chargement du relief…'));
   const head = SC.head = scoutHead(SC.j, SC.dur), R = Math.max(...head.map(h => Math.hypot(h[1], h[2]))) + 30;
   try {
-    const o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k }, grid = await demGrid(o, wM + 2 * R, hM + 2 * R), G = grid.G;
+    const o = { lat: sw.lat - R / 111320, lng: sw.lng - R / k }, side = Math.max(wM, hM), grid = await demGrid(o, wM + 2 * R, hM + 2 * R, false, side), G = grid.G;
     if (seq !== SC.seq) return;
     // référence : la marge sous le vol depuis son propre exit ; relief grossier (Terrarium) si la zone l'est aussi,
     // pour que les deux marges soient lissées de la même façon
@@ -170,16 +178,29 @@ async function scoutRun() {
     SC.ref = scoutClear(scoutPath(head, 0), rz, R, R, rz(R, R));
     SC.src = [...new Set([grid.src, rg.src])].join(', ');
     if (seq !== SC.seq) return;
-    const m = { grid, step: Math.max(wM, hM) > SCOUT_FINE ? 10 : G, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref, need: SC.need = scoutNeed(head.filter(h => h[0] > 0).map(h => h[0]), scoutMargins()) };
+    const wide = side > SCOUT_FINE, step = wide ? Math.max(G, Math.round(side / 1000)) : G;
+    const m = { grid, step, lite: wide, min: wide ? SCOUT_WIDE_MIN : SCOUT_MIN, zone: [Math.ceil(R / G), Math.ceil(R / G), grid.nx - Math.ceil(R / G), grid.ny - Math.ceil(R / G)], paths: scoutPaths(head), ref: SC.ref, need: SC.need = scoutNeed(head.filter(h => h[0] > 0).map(h => h[0]), scoutMargins()) };
     // relief grossier (Terrarium) : les parois y sont lissées en pentes, le panneau le signale
     SC.coarse = !grid.fine;
     // calcul par paquets de rangées : la carte reste fluide et l'avancement s'affiche
-    const found = [], [, j0, , j1] = m.zone, chunk = 6;
+    let found = [];
+    const [, j0, , j1] = m.zone, chunk = 6 * Math.max(1, Math.round(step / G)), pc = wide ? 85 : 100;
     for (let j = j0; j < j1; j += chunk) {
       scoutRows(m, j, Math.min(j1, j + chunk), found);
-      scoutPanel(t('Recherche… {p} %', { p: Math.round((j - j0) / (j1 - j0) * 100) }));
+      scoutPanel(t('Recherche… {p} %', { p: Math.round((j - j0) / (j1 - j0) * pc) }));
       await new Promise(r => setTimeout(r));
       if (seq !== SC.seq) return;
+    }
+    // grande zone : on reprend chaque maille du premier passage autour des meilleurs points, sur toute la grille
+    if (wide) {
+      const seeds = scoutPick(found, 80, step * 2), fine = [], r = Math.ceil(step / G), [zi0, zj0, zi1, zj1] = m.zone;
+      for (let s = 0; s < seeds.length; s++) {
+        const i = Math.round(seeds[s].x / G), j = Math.round(seeds[s].y / G);
+        scoutRows({ ...m, step: G, lite: false, min: SCOUT_MIN, zone: [Math.max(zi0, i - r), 0, Math.min(zi1, i + r + 1), 0] }, Math.max(zj0, j - r), Math.min(zj1, j + r + 1), fine);
+        if (s % 10 === 9) { scoutPanel(t('Recherche… {p} %', { p: 85 + Math.round(s / seeds.length * 15) })); await new Promise(r => setTimeout(r)); if (seq !== SC.seq) return; }
+      }
+      found = fine.length ? fine : found.filter(c => c.score >= SCOUT_MIN);
+      if (!found.length && seeds.length) m.best = { ...seeds[0], clear: scoutClear(scoutPath(head, seeds[0].dir - scoutAxis(head)), gridSampler(grid), seeds[0].x, seeds[0].y, seeds[0].z0) };
     }
     const kk = 111320 * Math.cos(o.lat * Math.PI / 180), named = S.exits;
     // rien au-dessus du seuil : on montre quand même le meilleur point, signalé comme peu probable
