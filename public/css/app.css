@@ -185,8 +185,8 @@ body.on-map main { display:none; }
 #mapResults .item { padding:10px 12px; }
 #mapFilter { position:absolute; z-index:500; top:calc(64px + env(safe-area-inset-top, 0px)); left:50%; transform:translateX(-50%); background:var(--primary); color:var(--onPrimary); border-radius:999px; padding:6px 14px; font-size:14px; font-weight:600; white-space:nowrap; }
 #mapFilter .link { color:inherit; text-decoration:underline; }
-#sheet { position:absolute; z-index:700; left:8px; right:8px; bottom:8px; }
-.sheet-in { overflow-y:auto; overscroll-behavior:contain; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-l); padding:14px 14px 12px; box-shadow:0 6px 24px rgba(0,0,0,.4); max-width:560px; margin:0 auto; }
+#sheet { position:absolute; z-index:700; left:8px; right:8px; bottom:8px; pointer-events:none; } /* les côtés vides laissent passer la carte */
+.sheet-in { pointer-events:auto; overflow-y:auto; overscroll-behavior:contain; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-l); padding:14px 14px 12px; box-shadow:0 6px 24px rgba(0,0,0,.4); max-width:560px; margin:0 auto; }
 .cluster { background:rgba(2,119,189,.9); border:3px solid rgba(255,255,255,.85); border-radius:50%; color:#fff; display:grid !important; place-items:center; font:700 15px var(--font-num); box-shadow:0 2px 8px rgba(0,0,0,.35); }
 .leaflet-container { font-family:var(--font); }
 .leaflet-control-attribution { font-size:10px; }
