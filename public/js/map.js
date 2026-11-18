@@ -7,13 +7,44 @@ const LAYERS = {
 };
 const M = { map: null, tiles: null, cluster: null, markers: new Map(), me: null, selected: null };
 
-function markerStyle(e) {
-  const m = S.mine.get(e.id), sel = M.selected === e.id;
-  return {
-    radius: sel ? 13 : m?.fav ? 11 : 9, weight: sel ? 4 : m?.fav || m?.done ? 3 : 2,
-    color: sel ? '#ffffff' : m?.fav ? '#FFD600' : m?.done ? '#69F0AE' : 'rgba(0,0,0,.55)',
-    fillColor: e.user ? '#FF4081' : e.k || '#4FC3F7', fillOpacity: .95,
-  };
+// Logos des exits, repris de la carte Google My Maps d'origine (champ i de la base) :
+// p parachute et w wingsuit dans un rond de couleur, m épingle de couleur, sans logo : épingle bleue à point sombre.
+// Sur les couleurs claires (jaunes, blanc), le dessin passe en sombre pour rester lisible.
+const GLYPHS = {
+  p: '<path d="M3.2 9.6C4.6 5.3 8.1 3.2 12 3.2s7.4 2.1 8.8 6.4l-2.2.8-2.2-.8-2.2.8-2.2-.8-2.2.8-2.2-.8-2.2.8z"/>'
+    + '<path d="M4.6 10.3L10 15M19.4 10.3L14 15M9.4 10.7l.9 4.1M14.6 10.7l-.9 4.1" fill="none" stroke-width=".9" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="15.5" r="1.35"/><path d="M10 15l1.2 2.4M14 15l-1.2 2.4M12 17.4v3M12 20.2l-1.3 2.2M12 20.2l1.3 2.2" fill="none" stroke-width="1.4" stroke-linecap="round"/>'
+    + '<path d="M12 17.2v3.2" fill="none" stroke-width="2.4" stroke-linecap="round"/>',
+  w: '<circle cx="12" cy="4.4" r="2"/><path d="M12 7.2c1.4 0 2 .8 2.3 1.8l6.5 3.6c.5.3.3 1-.2 1l-6.2-.2 1 7c.1.6-.5.9-.9.5L12 18.6l-2.5 2.3c-.4.4-1 .1-.9-.5l1-7-6.2.2c-.5 0-.7-.7-.2-1L9.7 9c.3-1 .9-1.8 2.3-1.8z"/>',
+};
+const MARK_DEFAULT = '#6B9CF7', MARK_USER = '#FF4081';
+function isLight(hex) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
+}
+// Dessin SVG d'un exit (carte, listes)
+function exitSvg(e, cls = '') {
+  const kind = e.user ? 'm' : e.i, col = e.user ? MARK_USER : e.k || MARK_DEFAULT, ink = isLight(col) ? '#263238' : '#fff';
+  if (GLYPHS[kind]) return `<svg class="${cls}" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.6" fill="${col}" stroke="#fff" stroke-width="2"/>`
+    + `<g transform="translate(4.4 4.2) scale(.8)" fill="${ink}" stroke="${ink}" stroke-width="0">${GLYPHS[kind]}</g></svg>`;
+  const dot = kind === 'm' ? `<circle cx="12" cy="11.6" r="4" fill="${ink}"/>` : '<circle cx="12" cy="11.6" r="3.2" fill="#1A237E"/>';
+  return `<svg class="${cls} pin" viewBox="0 0 24 34" aria-hidden="true"><path d="M12 1.5C6.2 1.5 1.5 6.1 1.5 11.9c0 7.4 8.2 14.3 10 20.6.1.4.9.4 1 0 1.8-6.3 10-13.2 10-20.6C22.5 6.1 17.8 1.5 12 1.5z" fill="${col}" stroke="#fff" stroke-width="1.6"/>${dot}</svg>`;
+}
+// Icône Leaflet d'un exit : logo + pastilles favori (étoile) et fait (coche), plus grand quand il est sélectionné.
+// Les icônes identiques sont partagées.
+const ICON_CACHE = new Map();
+function markerIcon(e) {
+  const m = S.mine.get(e.id), sel = M.selected === e.id, pin = e.user || !GLYPHS[e.i];
+  const key = `${e.user ? 'u' : e.i || ''}|${e.k || ''}|${m?.fav ? 1 : 0}|${m?.done ? 1 : 0}|${sel ? 1 : 0}`;
+  let ic = ICON_CACHE.get(key);
+  if (!ic) {
+    const badges = (m?.fav ? '<b class="fav"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"/></svg></b>' : '')
+      + (m?.done ? '<b class="done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></b>' : '');
+    ic = L.divIcon({ className: 'exit-mk' + (pin ? ' is-pin' : '') + (sel ? ' sel' : ''), html: exitSvg(e) + badges,
+      iconSize: pin ? [24, 34] : [28, 28], iconAnchor: pin ? [12, 33] : [14, 14] });
+    ICON_CACHE.set(key, ic);
+  }
+  return ic;
 }
 function initMap() {
   if (M.map) return;
@@ -47,7 +78,7 @@ function refreshMarkers() {
   M.cluster.clearLayers(); M.markers.clear();
   const list = visibleExits(), layers = [];
   for (const e of list) {
-    const mk = L.circleMarker([e.a, e.o], markerStyle(e));
+    const mk = L.marker([e.a, e.o], { icon: markerIcon(e), keyboard: false, riseOnHover: true, zIndexOffset: M.selected === e.id ? 2000 : 0 });
     mk.on('click', ev => { L.DomEvent.stopPropagation(ev); if (M.pick) return M.pick(L.latLng(e.a, e.o)); openSheet(e.id); });
     M.markers.set(e.id, mk); layers.push(mk);
   }
@@ -55,7 +86,7 @@ function refreshMarkers() {
   const b = $('#mapFilter');
   if (b) { b.hidden = !hasFilters(); b.innerHTML = `${t('{n} exits filtrés', { n: fr(list.length) })} <button class="link" data-act="clearFilters">${t('Effacer')}</button>`; }
 }
-function restyle(id) { const e = exitById(id), mk = M.markers.get(id); if (e && mk) mk.setStyle(markerStyle(e)); }
+function restyle(id) { const e = exitById(id), mk = M.markers.get(id); if (e && mk) { mk.setIcon(markerIcon(e)); mk.setZIndexOffset(M.selected === id ? 2000 : 0); } }
 
 // Poignée en haut des fiches de la carte : glisser pour réduire ou agrandir la fiche (son contenu défile),
 // toucher pour passer de réduite à entière. La hauteur choisie est gardée d'une fiche à l'autre.
@@ -224,7 +255,7 @@ function mapSearch(q) {
   q = q.trim().toLowerCase();
   if (q.length < 2) { box.hidden = true; return; }
   const r = S.exits.filter(e => e.n.toLowerCase().includes(q)).sort((a, b) => a.n.toLowerCase().indexOf(q) - b.n.toLowerCase().indexOf(q) || a.n.localeCompare(b.n, lang())).slice(0, 8);
-  box.innerHTML = r.length ? r.map(e => `<button class="item" data-act="focus" data-id="${e.id}"><span class="dot" style="background:${e.user ? '#FF4081' : e.k || 'var(--primary)'}"></span><span style="flex:1;min-width:0"><span class="t">${esc(e.n)}</span><br><span class="d">${esc([e.h ? e.h + ' m' : '', e.c && tc(e.c)].filter(Boolean).join(', '))}</span></span></button>`).join('') : '<p class="muted small" style="padding:10px 12px;margin:0">' + t('Aucun exit trouvé') + '</p>';
+  box.innerHTML = r.length ? r.map(e => `<button class="item" data-act="focus" data-id="${e.id}">${exitSvg(e, 'mk-mini')}<span style="flex:1;min-width:0"><span class="t">${esc(e.n)}</span><br><span class="d">${esc([e.h ? e.h + ' m' : '', e.c && tc(e.c)].filter(Boolean).join(', '))}</span></span></button>`).join('') : '<p class="muted small" style="padding:10px 12px;margin:0">' + t('Aucun exit trouvé') + '</p>';
   box.hidden = false;
 }
 

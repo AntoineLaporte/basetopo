@@ -6,7 +6,7 @@ const MAP_ID = '1aQJGOAsejCzPGXnU82ydeQTHWv4';
 const KML_URL = `https://www.google.com/maps/d/kml?mid=${MAP_ID}&forcekml=1`;
 const EXITS_TTL = 12 * 3600;      // la carte est relue au plus toutes les 12 h
 // À augmenter à chaque changement de worker/kml.js : sinon la base convertie par l'ancien code reste servie jusqu'à 12 h
-export const KML_FORMAT = 2;
+export const KML_FORMAT = 3;
 const TOPO_TTL = 7 * 24 * 3600;   // un topo est gardé 7 jours
 const UA = 'BASETopo/1.0 (+https://basetopo.app)';
 

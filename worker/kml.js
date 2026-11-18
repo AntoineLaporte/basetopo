@@ -8,6 +8,10 @@
 //   c   pays (dossier de la carte)       t   type (SL, GB, SD…)
 //   u   lien topo        d   description  ge  précision GPS de l'exit
 //   k   couleur du point sur la carte d'origine
+//   i   logo du point sur la carte d'origine : p parachute, w wingsuit, m épingle (absent : point bleu par défaut)
+
+// Logos de My Maps : 1838 parachute, 1897 wingsuit, 1899 épingle ; 503 (ancienne épingle blanche) vaut une épingle
+const ICONS = { 1838: 'p', 1897: 'w', 1899: 'm', 503: 'm' };
 
 const COUNTRY_FOLDERS = ['France', 'Italie', 'Espagne', 'Suisse', 'Norvège', 'USA', 'Bulgarie', 'Slovénie'];
 
@@ -54,8 +58,10 @@ function parsePlacemark(pm, folder) {
   if (desc && !/^hauteur\s*:?\s*\d+\s*(m|mètres)?\.?$/i.test(desc) && desc !== hs) e.d = desc.slice(0, 1500);
   const ge = data['gps exit'] || data.gps || '';
   if (ge && !/^(a|à) préciser$/i.test(ge)) e.ge = ge.slice(0, 120);
-  const col = (pm.match(/<styleUrl>#icon-\d+-([0-9A-Fa-f]{6})/) || [])[1];
-  if (col && col !== '000000') e.k = '#' + col.toLowerCase();
+  const st = pm.match(/<styleUrl>#icon-(\d+)(?:-([0-9A-Fa-f]{6}))?/) || [];
+  if (st[2]) e.k = '#' + st[2].toLowerCase();
+  const ic = ICONS[st[1]];
+  if (ic) e.i = ic;
   return e;
 }
 

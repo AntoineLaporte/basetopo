@@ -16,6 +16,12 @@ test('conversion du KML de la carte', () => {
   // fiche sans champ Topo : le lien est en tête de la description
   assert.equal(d.exits.find(x => x.n === 'Su Altissimo - Cima Su Alto').u, 'https://www.base-jump.org/topo/index.php?title=Su_Altessimo');
 });
+test('logos et couleurs de la carte d\'origine', () => {
+  const pm = (style, n) => `<Placemark><name>${n}</name><styleUrl>#${style}</styleUrl><Point><coordinates>6.1,45.2,0</coordinates></Point></Placemark>`;
+  const d = kmlToExits(`<kml><Document><name>t</name>${pm('icon-1838-673AB7', 'A')}${pm('icon-1897-000000', 'B')}${pm('icon-1899-0288D1', 'C')}${pm('icon-22', 'D')}</Document></kml>`);
+  const by = Object.fromEntries(d.exits.map(e => [e.n, [e.i, e.k]]));
+  assert.deepEqual(by, { A: ['p', '#673ab7'], B: ['w', '#000000'], C: ['m', '#0288d1'], D: [undefined, undefined] });
+});
 test('identifiant stable malgré les petites variations', () => {
   assert.equal(exitId('Kjerag', 59.03551, 6.59149), exitId(' kjerag ', 59.035512, 6.591493));
 });

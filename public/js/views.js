@@ -12,7 +12,7 @@ function renderTabs(active) {
 }
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 const backBtn = (label = t('Retour')) => `<div class="topbar"><button class="back" data-act="back">‹ ${label}</button></div>`;
-const dotOf = e => `<span class="dot" style="background:${e.user ? '#FF4081' : e.k || 'var(--primary)'}"></span>`;
+const dotOf = e => exitSvg(e, 'mk-mini');
 function exitRow(e, extra = '') {
   const m = S.mine.get(e.id);
   const info = [e.h ? `${e.h} m` : null, e.c && tc(e.c), e.t].filter(Boolean).join(', ');
