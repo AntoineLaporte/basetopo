@@ -146,6 +146,7 @@ function viewSettings() {
     <h2>${t('Sauvegarde')}</h2><p class="muted small" style="margin-top:-4px">${t('Favoris, listes, notes, profils laser, exits ajoutés et photos restent sur ton appareil. Exporte-les pour les garder ou les passer sur un autre appareil.')}</p>
     <div class="row wrap"><button class="btn" data-act="export">${t('Exporter une sauvegarde')}</button><label class="btn"><input type="file" class="vh" accept=".json,application/json" data-file="backup">${t('Restaurer une sauvegarde')}</label></div>
     <h2>${t('À propos')}</h2><p class="small muted">${t('BASE Topo, version {v}. Exits : carte communautaire « Liste des exits en France et dans le monde ». Topos : {topos}. Fonds de carte : OpenTopoMap, Esri, OpenStreetMap. Météo : {meteo}. Aucune donnée personnelle ne quitte ton appareil.', { v: esc(S.ui.appVer || t('sans cache hors ligne')), topos: t('{a} et {b}', { a: link('https://www.base-jump.org', 'base-jump.org'), b: link('https://aesbase.miraheze.org', 'AES BASE') }), meteo: link('https://open-meteo.com', 'Open-Meteo') })}</p>
+    <p class="small">${t('Code source (libre, sur GitHub) : {src}', { src: link('https://github.com/AntoineLaporte/basetopo', 'github.com/AntoineLaporte/basetopo') })}</p>
     <p><button class="btn" data-act="forceUpdate">${t("Forcer la mise à jour de l'app")}</button></p>
     <p class="small muted">${t('Le BASE jump est une activité à haut risque. Les informations de cette app sont communautaires et peuvent être fausses ou périmées : vérifie toujours sur place.')}</p>`;
 }
