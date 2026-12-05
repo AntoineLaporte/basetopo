@@ -33,7 +33,7 @@ Aucune donnée personnelle n'est envoyée au serveur : la couche personnelle res
 
 ## Mise en ligne (Cloudflare, même méthode que le site MYOG Base)
 
-1. Crée un dépôt GitHub **privé** `basetopo` et envoie-y tout le contenu de ce dossier.
+1. Crée un dépôt GitHub `basetopo` et envoie-y tout le contenu de ce dossier.
 2. Cloudflare : Workers & Pages, Create, Import a repository, choisis `basetopo`.
 3. Build command : laisser vide. Deploy command : `npx wrangler deploy`.
 4. L'app est en ligne sur `https://basetopo.<ton-compte>.workers.dev`. Chaque envoi sur `main` redéploie.
@@ -61,3 +61,7 @@ npm install
 npm test
 npm run dev     # http://localhost:8787
 ```
+
+## Licence
+
+Code sous licence MIT (voir `LICENSE`). `public/vendor/` garde la licence de chaque bibliothèque. Les exits de `public/data/exits.json` viennent de la carte communautaire Google My Maps et ne sont pas couverts par cette licence.
